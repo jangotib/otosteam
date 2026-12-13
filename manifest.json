@@ -1,14 +1,13 @@
 {
-  "name": "OtoSteam — Carwash POS & Queue",
+  "name": "OtoSteam • Car Wash",
   "short_name": "OtoSteam",
-  "start_url": "./index.html",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#182C3C",
-  "orientation": "any",
-  "description": "Aplikasi Kasir, Antrean 4-Langkah, Cross-Sell POS, Komisi & Kasbon Operator, dan CRM WhatsApp untuk Usaha Cuci Steam.",
+  "theme_color": "#102f43",
+  "background_color": "#ffffff",
   "icons": [
-    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

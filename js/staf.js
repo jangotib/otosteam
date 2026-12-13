@@ -1,0 +1,1129 @@
+const menus = [
+  ["dash", "Dashboard", "layout-dashboard", 3, "Menu utama"],
+  ["queue", "Antrean", "layers", 4, "Operasional"],
+  ["bookings", "Booking", "calendar", 3],
+  ["pos", "Kasir / POS", "shopping-cart", 3],
+  ["tx", "Transaksi", "receipt", 3],
+  ["cancel", "Persetujuan", "shield-check", 2],
+  ["shift", "Shift kasir", "clock", 3],
+  ["tv", "Layar TV", "monitor", 3],
+  ["servicesAdmin", "Layanan", "car", 2, "Master data"],
+  ["products", "Produk", "package", 2],
+  ["crm", "Pelanggan", "users", 3],
+  ["attendance", "Absensi", "calendar-check", 4, "Karyawan"],
+  ["commission", "Komisi", "wallet", 4],
+  ["ranking", "Peringkat", "trophy", 4],
+  ["marketing", "WhatsApp & email", "send", 2, "Marketing"],
+  ["report", "Laporan", "chart-column", 2, "Analitik"],
+  ["settings", "Pengaturan", "settings", 1, "Sistem"],
+  ["users", "Pengguna", "users", 1],
+  ["logs", "Log & cadangan", "database", 1],
+];
+let level,
+  filter = "",
+  from = "",
+  to = "",
+  activeQ;
+const sum = (arr, k = "amount") => arr.reduce((n, x) => n + x[k], 0),
+  reverse = (a) => [...a].reverse(),
+  qby = (id) => find("Queues", id),
+  myShift = () => d.CashierShifts.find((x) => x.user === u.id && !x.closed),
+  match = (q) =>
+    [q.plate, q.name, q.number, q.invoice]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.toLowerCase());
+function table(cols, rows) {
+  return rows.length
+    ? `<div class=scroll><table><thead><tr>${cols
+        .split("|")
+        .map((t) => "<th>" + t + "</th>")
+        .join(
+          "",
+        )}</tr></thead><tbody>${rows.map((r) => "<tr>" + r.map((x) => "<td>" + x + "</td>").join("") + "</tr>").join("")}</tbody></table></div>`
+    : empty();
+}
+function tiles(labels, values) {
+  return (
+    "<div class=tiles>" +
+    labels
+      .split("|")
+      .map((t, i) =>
+        card(
+          "",
+          row(
+            t +
+              "<span class=end>" +
+              ic(["wallet", "car", "shopping-bag", "coins"][i]) +
+              "</span>",
+          ) +
+            "<strong>" +
+            values[i] +
+            "</strong>",
+          i ? "" : "dark",
+        ),
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function shell() {
+  level = ["", "Owner", "Admin", "Kasir", "Operator"].indexOf(u.role);
+  let list = menus.filter((x) => x[3] >= level && (level !== 4 || x[3] === 4)),
+    active = list.find((x) => x[0] === page) || list[0];
+  page = active[0];
+  let nav = (x) => link(ic(x[2]) + x[1], x[0], page === x[0] ? "on" : "");
+  return (
+    "<aside id=side>" +
+    logo +
+    btn("Tutup menu", "side.classList.remove('open')", "menu") +
+    list
+      .map(
+        (x) =>
+          (x[4] ? "<small>" + x[4].toUpperCase() + "</small>" : "") + nav(x),
+      )
+      .join("") +
+    btn("Keluar", "run('logout')", "danger") +
+    "</aside><main><nav>" +
+    btn(ic("menu"), "side.classList.toggle('open')", "menu") +
+    link("OtoSteam", "home") +
+    " / " +
+    active[1] +
+    (level <= 3
+      ? '<input placeholder="Cari pelat, nama, nota…" value="' +
+        E(filter) +
+        '" oninput="filter=this.value;content()">'
+      : "") +
+    "<span class=end>" +
+    E(u.name) +
+    " · " +
+    u.role +
+    "</span>" +
+    btn(ic("refresh-cw"), "refresh(true)") +
+    "</nav><div class=row><h1>" +
+    active[1] +
+    "</h1><small id=stamp>" +
+    (demo ? "Demo lokal" : "Pembaruan " + dt(updated)) +
+    "</small><div class=end></div>" +
+    (level <= 3
+      ? btn("＋ Antrean baru", "walk()", "lime") +
+        link("Buka kasir", "pos", "navy")
+      : "") +
+    "</div><div id=bodyPage></div></main><div class=mobile>" +
+    list
+      .filter((x) =>
+        ["dash", "queue", "pos", "shift", "attendance", "commission"].includes(
+          x[0],
+        ),
+      )
+      .slice(0, 5)
+      .map(nav)
+      .join("") +
+    "</div>"
+  );
+}
+function content() {
+  if (!$("bodyPage")) return;
+  $("bodyPage").innerHTML = views[page]();
+  icons();
+}
+function walk() {
+  modal(
+    "Registrasi kendaraan",
+    form(
+      "walk",
+      fields() + area("note", "Kondisi awal", "Baik"),
+      "Masukkan ke antrean",
+      {},
+      "queue",
+    ),
+  );
+}
+function qtable(list) {
+  return table(
+    "Nomor|Kendaraan|Pelanggan|Paket|Tahap|Tagihan|Aksi",
+    list
+      .filter(match)
+      .map((q) => [
+        E(q.number),
+        E(q.plate),
+        E(q.name),
+        E(q.service),
+        status(q),
+        rp(q.total ?? q.amount) + " " + (q.paid ? "✓" : ""),
+        act("Detail", "job", q.id),
+      ]),
+  );
+}
+function job(id) {
+  let q = qby(id),
+    cash = level <= 3,
+    formBody = "";
+  if (q.stage === 0 && cash)
+    formBody =
+      sel(
+        "bay",
+        "Tempat cuci",
+        Array.from({ length: c.bays }, (_, i) => i + 1),
+      ) +
+      d.Users.filter((x) => x.active !== false && x.role === "Operator")
+        .map((x) =>
+          row(
+            `<label><input name=team type=checkbox value="${E(x.id)}" ${q.team.includes(x.id) ? "checked" : ""}> ${E(x.name)}</label><input type=number name="w${E(x.id)}" min=1 max=100 style="width:80px" value=1 aria-label="Bobot">`,
+          ),
+        )
+        .join("") +
+      "<button value=assign>Tugaskan saja</button>";
+  if (q.stage === 2)
+    formBody =
+      tick("clean", "Bodi dan velg bersih") +
+      tick("inside", "Kaca dan interior bersih") +
+      tick("dry", "Kering") +
+      field("note", "Catatan", "", "text", "") +
+      act("Cuci ulang", "redo", id, "danger");
+  let step =
+    q.stage < 4 && (cash || q.stage < 2)
+      ? form(
+          "stage",
+          formBody,
+          [
+            "Mulai cuci",
+            "Kirim ke pemeriksaan",
+            "Lulus pemeriksaan",
+            "Serahkan kendaraan",
+          ][q.stage],
+          { id, stage: q.stage },
+        )
+      : "";
+  modal(
+    E(q.plate),
+    row(status(q) + E(q.service)) +
+      "<p>" +
+      E(q.note) +
+      " · " +
+      q.team.map(nameOf).join(", ") +
+      "</p>" +
+      step +
+      "<hr>" +
+      row(
+        (cash && q.stage < 5 && !q.paid
+          ? act("Kasir", "pos", id, "navy")
+          : "") +
+          (cash && q.invoice ? act("Struk", "receipt", id) : "") +
+          (cash && q.stage < 5
+            ? act("Batal / diskon", "cancelRequest", id)
+            : "") +
+          (cash ? act("Kode pribadi", "showKey", q.booking || id) : ""),
+      ) +
+      field(
+        "photo",
+        "Foto dengan izin pelanggan",
+        "",
+        "file",
+        'accept="image/*" onchange="photo(this)"',
+      ) +
+      (d.VehiclePhotos || [])
+        .filter((x) => x.q === id)
+        .map((x) => act("Lihat foto", "seePhoto", x.id))
+        .join(""),
+  );
+  activeQ = id;
+}
+function showKey(id) {
+  modal(
+    "Kode akses pribadi",
+    qr(id) + "<p>" + E(id) + "</p>Bagikan hanya kepada pelanggan terkait.",
+  );
+}
+function redo(id) {
+  let note = prompt("Alasan cuci ulang");
+  if (note) run("stage", { id, stage: 2, fail: true, note });
+}
+async function photo(el) {
+  try {
+    if (!el.files[0] || !confirm("Pelanggan mengizinkan penyimpanan foto?"))
+      return;
+    let im = await createImageBitmap(el.files[0]),
+      cv = document.createElement("canvas"),
+      scale = Math.min(1, 900 / Math.max(im.width, im.height));
+    cv.width = im.width * scale;
+    cv.height = im.height * scale;
+    cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+    run("photo", {
+      id: activeQ,
+      consent: true,
+      img: cv.toDataURL("image/jpeg", 0.75).split(",")[1],
+    });
+  } catch (e) {
+    fail(e);
+  }
+}
+async function seePhoto(id) {
+  try {
+    let r = await request("photoRead", { id });
+    modal(
+      "Dokumentasi",
+      '<img width=100% src="data:image/jpeg;base64,' + E(r.img) + '">',
+    );
+  } catch (e) {
+    fail(e);
+  }
+}
+function cancelRequest(id) {
+  modal(
+    "Ajukan persetujuan",
+    form(
+      "request",
+      area("reason", "Alasan") +
+        num("discount", "Diskon (0 untuk pembatalan penuh)"),
+      "Ajukan",
+      { id },
+    ),
+  );
+}
+function decision(id) {
+  modal(
+    "Keputusan",
+    form(
+      "decision",
+      area("note", "Catatan keputusan") + tick("reject", "Tolak permintaan"),
+      "Konfirmasi",
+      { id },
+    ),
+  );
+}
+function pos(id) {
+  if (!myShift())
+    return modal(
+      "Shift belum dibuka",
+      btn("Buka shift", "dlg.close();location.hash='shift'", "lime"),
+    );
+  let q = qby(id);
+  modal(
+    "Kasir • " + E(q.plate),
+    form(
+      "pay",
+      `<div id=checkout class=split oninput="calc()"><section><h3>Pesanan</h3>${card(E(q.service), rp(q.amount))}${
+        q.invoice
+          ? ""
+          : "<h3>Produk tambahan</h3>" +
+            d.Products.filter((x) => x.active)
+              .map(
+                (x) =>
+                  "<div class=product>" +
+                  ic("shopping-bag") +
+                  num("qty" + x.id, E(x.name) + " · " + rp(x.price)) +
+                  "</div>",
+              )
+              .join("") +
+            num("discount", "Diskon (Rp)") +
+            num("points", "Gunakan poin • saldo " + saldo(d, q.customer))
+      }</section><section><div class="card dark" id=total></div>${num("cash", "Tunai diterima") + num("qr", "QRIS terverifikasi") + num("bank", "Transfer terverifikasi") + field("ref", "Referensi non-tunai", "", "text", "")}<h3 id=change></h3></section></div>`,
+      "Konfirmasi pembayaran",
+      { id },
+    ),
+  );
+  activeQ = id;
+  calc();
+}
+function calc() {
+  let f = $("checkout").closest("form"),
+    q = qby(activeQ),
+    n = q.invoice
+      ? q.total - q.received
+      : q.amount +
+        d.Products.reduce(
+          (s, x) => s + x.price * Number(f["qty" + x.id]?.value || 0),
+          0,
+        ) -
+        f.discount.value -
+        f.points.value * c.worth;
+  $("total").innerHTML = "Tagihan<strong>" + rp(n) + "</strong>";
+  let left = n - f.cash.value - f.qr.value - f.bank.value;
+  $("change").textContent =
+    (left > 0 ? "Sisa " : "Kembali ") + rp(Math.abs(left));
+}
+function dashboard() {
+  let today = hari(),
+    qs = d.Queues.filter((q) => q.day === today && q.stage < 5),
+    pays = d.Payments.filter((x) => hari(x.at) === today),
+    v = Array.from({ length: 7 }, (_, i) =>
+      sum(
+        d.Payments.filter(
+          (x) => hari(x.at) === hari(Date.now() - (6 - i) * 86400000),
+        ),
+      ),
+    ),
+    pts = v.map((n, i) => [24 + i * 71, 155 - (n / Math.max(...v, 1)) * 130]);
+  let m = ["Tunai", "QRIS", "Transfer"].map((x) =>
+      sum(pays.filter((p) => p.method === x)),
+    ),
+    tot = Math.max(sum(pays), 1),
+    a = (m[0] * 100) / tot,
+    b = a + (m[1] * 100) / tot;
+  return (
+    tiles(
+      "Omzet hari ini|Kendaraan masuk|Belum lunas|" +
+        (level === 3 ? "Shift" : "Komisi hari ini"),
+      [
+        rp(sum(pays)),
+        qs.length,
+        qs.filter((q) => !q.paid).length,
+        level === 3
+          ? myShift()
+            ? "Aktif"
+            : "Tutup"
+          : rp(
+              sum(
+                d.Commissions.filter(
+                  (x) => hari(x.at) === today && x.status !== "Batal",
+                ),
+              ),
+            ),
+      ],
+    ) +
+    "<div class=tiles>" +
+    statuses
+      .slice(0, 4)
+      .map((s, i) =>
+        link(
+          tag(s, i) + " " + d.Queues.filter((q) => q.stage === i).length,
+          "queue",
+          "card",
+        ),
+      )
+      .join("") +
+    "</div><div class=split>" +
+    card(
+      "Tren omzet",
+      "<small>7 hari terakhir · pembayaran bersih</small>" +
+        `<svg class=chart viewBox="0 0 480 190"><defs><linearGradient id=l x2="0" y2="1"><stop stop-color="#d4fa00" stop-opacity=".55"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><path d="M${pts.join("L")}V160H24Z" fill="url(#l)"/><path d="M${pts.join("L")}" stroke="#102f43" stroke-width="3" fill="none"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="5" fill="#d4fa00" stroke="#102f43"><title>${rp(v[i])}</title></circle><text x="${x}" y="181" text-anchor="middle" font-size="12">${hari(Date.now() - (6 - i) * 86400000).slice(5)}</text>`).join("")}</svg>`,
+    ) +
+    card(
+      "Metode pembayaran",
+      `<div class=ring style="background:conic-gradient(#102f43 ${a}%,#d4fa00 ${a}% ${b}%,#70929d ${b}%)"><div>${pays.length} pembayaran</div></div>` +
+        ["Tunai", "QRIS", "Transfer"]
+          .map((x, i) => row(x + "<b class=end>" + rp(m[i]) + "</b>"))
+          .join(""),
+    ) +
+    "</div>" +
+    card(
+      "Kunjungan terbaru",
+      qtable(reverse(d.Queues).filter(match).slice(0, 10)),
+    )
+  );
+}
+function board() {
+  return (
+    (level === 4
+      ? tiles("Tugas aktif|Selesai|Komisi menunggu|Sudah dibayar", [
+          d.Queues.filter((q) => q.stage < 3).length,
+          d.Queues.filter((q) => [3, 4].includes(q.stage)).length,
+          rp(
+            sum(
+              d.Commissions.filter((r) =>
+                ["Menunggu", "Terverifikasi"].includes(r.status),
+              ),
+            ),
+          ),
+          rp(sum(d.Commissions.filter((r) => r.status === "Dibayar"))),
+        ])
+      : "") +
+    "<div class=board>" +
+    statuses
+      .slice(0, 4)
+      .map((s, i) => {
+        let list = d.Queues.filter((q) => q.stage === i && match(q));
+        return (
+          "<div><h3>" +
+          tag(s, i) +
+          " " +
+          list.length +
+          "</h3>" +
+          (list
+            .map((q) =>
+              card(
+                E(q.number),
+                `<b>${E(q.plate)}</b><p>${E(q.service)}</p><small>${q.team.map(nameOf).join(", ")} <span data-clock="${q.started || q.at || ""}"></span></small><p>${level === 4 ? "" : tag(q.paid ? "Lunas" : "Belum lunas", q.paid ? 3 : 0)}</p>` +
+                  act("Buka tugas →", "job", q.id, "navy"),
+              ),
+            )
+            .join("") || empty("Kosong")) +
+          "</div>"
+        );
+      })
+      .join("") +
+    "</div>" +
+    (level === 4
+      ? card(
+          "Riwayat saya",
+          table(
+            "Nomor|Pelat|Paket|Tahap",
+            reverse(d.Queues).map((q) => [
+              E(q.number),
+              E(q.plate),
+              E(q.service),
+              status(q),
+            ]),
+          ),
+        )
+      : "")
+  );
+}
+function edit(k, id) {
+  let x = find(k, id) || {},
+    s = k === "Services";
+  modal(
+    s ? "Layanan" : "Produk",
+    form(
+      "catalog",
+      field("name", "Nama", x.name) +
+        num("price", "Harga dasar", x.price) +
+        (s
+          ? num("duration", "Durasi menit", x.duration || 30) +
+            d.VehicleTypes.map((t) =>
+              field(
+                t.id,
+                t.id + " (kosong = harga dasar)",
+                x.id ? harga(d, x, t.id) : "",
+                "number",
+                "min=1",
+              ),
+            ).join("")
+          : "") +
+        tick("active", "Aktif", x.active !== false),
+      "Simpan",
+      { kind: k, id },
+    ),
+  );
+}
+function catalog(k) {
+  return (
+    btn("＋ Tambah", "edit('" + k + "')", "lime") +
+    "<div class=grid>" +
+    d[k]
+      .map((x) =>
+        card(
+          E(x.name),
+          "<p>" +
+            rp(x.price) +
+            "</p>" +
+            row(
+              tag(x.active ? "Aktif" : "Nonaktif", x.active ? 3 : 5) +
+                btn("Ubah", `edit('${k}',${JSON.stringify(x.id)})`),
+            ),
+        ),
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function contact(id) {
+  let m = find("Customers", id),
+    r = find("Memberships", id);
+  modal(
+    E(m.name),
+    "<p>" +
+      E(m.phone) +
+      " · " +
+      saldo(d, id) +
+      " poin</p>" +
+      form(
+        "consent",
+        tick("promo", "Izin promosi dari pelanggan", m.promo),
+        "Simpan preferensi",
+        { id },
+      ) +
+      (r ? act("Kode member", "showKey", r.code) : "") +
+      (!r || level <= 2
+        ? form(
+            "member",
+            "",
+            r
+              ? r.active
+                ? "Nonaktifkan member"
+                : "Aktifkan member"
+              : "Daftar member",
+            { id },
+          )
+        : "") +
+      qtable(d.Queues.filter((q) => q.customer === id)),
+  );
+}
+function shiftPage() {
+  let s = myShift(),
+    rows = d.CashierShifts.filter((x) => x.closed);
+  return (
+    card(
+      s ? "Tutup shift" : "Buka shift",
+      s
+        ? form(
+            "close",
+            "<p>Kas seharusnya " +
+              rp(
+                s.opening +
+                  sum(
+                    d.Payments.filter(
+                      (x) => x.shift === s.id && x.method === "Tunai",
+                    ),
+                  ),
+              ) +
+              "</p>" +
+              num("actual", "Kas fisik") +
+              field("reason", "Alasan jika selisih", "", "text", ""),
+            "Tutup shift",
+          )
+        : form("open", num("amount", "Modal awal"), "Buka shift"),
+    ) +
+    card(
+      "Rekonsiliasi",
+      table(
+        "Kasir|Tutup|Sistem|Aktual|Selisih|Alasan|Verifikasi",
+        reverse(rows).map((x) => [
+          nameOf(x.user),
+          dt(x.closed),
+          rp(x.expected),
+          rp(x.actual),
+          rp(x.variance),
+          E(x.reason),
+          x.verified
+            ? nameOf(x.verified)
+            : level < 3
+              ? form("verifyShift", "", "Verifikasi", { id: x.id })
+              : "Menunggu",
+        ]),
+      ),
+    )
+  );
+}
+function comm() {
+  return (
+    card(
+      "Hak komisi",
+      table(
+        "Operator|Tanggal|Kendaraan|Nilai|Status|Aksi",
+        reverse(d.Commissions).map((x) => [
+          nameOf(x.employee),
+          dt(x.at),
+          E(qby(x.q)?.plate),
+          rp(x.amount),
+          E(x.status),
+          x.status === "Dibayar"
+            ? act("Slip", "slip", x.id)
+            : (level === 1 && x.status === "Terverifikasi") ||
+                (level < 3 && x.status === "Menunggu")
+              ? form(
+                  "commission",
+                  "",
+                  x.status === "Menunggu" ? "Verifikasi" : "Bayar",
+                  { id: x.id, status: x.status },
+                )
+              : "—",
+        ]),
+      ),
+    ) +
+    (level === 1
+      ? card(
+          "Aturan komisi",
+          form(
+            "rule",
+            sel(
+              "service",
+              "Paket",
+              d.Services.map((x) => [x.id, x.name]),
+            ) +
+              sel(
+                "type",
+                "Ukuran",
+                d.VehicleTypes.map((x) => x.id),
+              ) +
+              num("rate", "Persentase", 30) +
+              num("fixed", "Nominal tetap (prioritas jika > 0)"),
+          ) +
+            table(
+              "Paket|Jenis|Persen|Tetap",
+              reverse(d.CommissionRules).map((x) => [
+                E(find("Services", x.service).name),
+                x.type,
+                x.rate,
+                rp(x.fixed),
+              ]),
+            ),
+        )
+      : "")
+  );
+}
+function slip(id) {
+  let x = find("Commissions", id);
+  modal(
+    "Slip",
+    `<h3>Slip komisi • ${E(c.name)}</h3>${nameOf(x.employee)}<p>${dt(x.at)} · ${E(qby(x.q)?.plate)}</p><strong>${rp(x.amount)} · Dibayar</strong>` +
+      btn("Cetak / PDF", "print()"),
+  );
+}
+
+function marketing() {
+  return (
+    "<div class=split>" +
+    card(
+      "Kampanye pelanggan",
+      form(
+        "campaign",
+        num("min", "Minimal kunjungan lunas") +
+          field(
+            "time",
+            "Jadwal WIB (kosong untuk sekarang)",
+            "",
+            "datetime-local",
+            "",
+          ) +
+          area("body", "Pesan", "Halo {nama}, ") +
+          "<p>Hanya pelanggan yang menyetujui promo. Periksa kanal dan isi sebelum mengirim.</p>",
+        "Jadwalkan siaran",
+      ) +
+        d.Campaigns.map((x) =>
+          row(
+            dt(x.due) +
+              " · " +
+              x.total +
+              " kontak" +
+              (x.stop
+                ? "Dihentikan"
+                : form("stop", "", "Hentikan", { id: x.id })),
+          ),
+        ).join(""),
+    ) +
+    card(
+      "Templat kanal",
+      d.WhatsAppTemplates.map(
+        (x) =>
+          "<details><summary>" +
+          x.id +
+          "</summary>" +
+          form(
+            "message",
+            area("body", "Isi", x.body) +
+              tick("wa", "WhatsApp", x.wa) +
+              tick("mail", "Email", x.mail),
+            "Simpan",
+            { id: x.id },
+          ) +
+          "</details>",
+      ).join(""),
+    ) +
+    "</div>" +
+    card(
+      "Riwayat pengiriman",
+      table(
+        "Waktu|Jenis|Kanal|Status",
+        reverse(d.AntrianNotif).map((x) => [
+          dt(x.at),
+          x.event,
+          x.channel,
+          E(x.status),
+        ]),
+      ),
+    )
+  );
+}
+function setting() {
+  return (
+    "<div class=split>" +
+    card(
+      "Profil usaha",
+      form(
+        "settings",
+        field("name", "Nama", c.name) +
+          field("address", "Alamat", c.address, "text", "") +
+          field("phone", "Kontak", c.phone, "text", "") +
+          [
+            ["open", "Jam buka WIB"],
+            ["close", "Jam tutup WIB"],
+            ["bays", "Tempat cuci"],
+            ["limit", "Batas diskon kasir (%)"],
+            ["step", "Belanja untuk 1 poin"],
+            ["worth", "Nilai tukar 1 poin"],
+          ]
+            .map(([k, l]) => num(k, l, c[k]))
+            .join("") +
+          tick("wa", "WhatsApp via Fonnte", c.wa) +
+          tick("mail", "Email", c.mail) +
+          sel("batch", "Pesan per menit", [10, 20, 50], c.batch),
+      ),
+    ) +
+    "<div>" +
+    card(
+      "Fonnte",
+      demo
+        ? "Tersedia setelah pemasangan GAS"
+        : form(
+            "secret",
+            tag(fonnte ? "Token terpasang" : "Belum diatur") +
+              field(
+                "value",
+                "Token baru",
+                "",
+                "password",
+                'autocomplete="off"',
+              ),
+          ),
+    ) +
+    card(
+      "Model struk",
+      form("template", area("body", "Format teks", d.ST_Template.at(-1).body)) +
+        reverse(d.ST_Template)
+          .map((x) => act("Pulihkan " + dt(x.at), "restoreTemplate", x.id))
+          .join(""),
+    ) +
+    card(
+      "Aplikasi",
+      inst
+        ? btn("Pasang aplikasi", "inst.prompt()")
+        : "Gunakan menu browser → Tambahkan ke layar utama.",
+    ) +
+    "</div></div>"
+  );
+}
+function restoreTemplate(id) {
+  dlg.close();
+  document.querySelector("textarea").value = find("ST_Template", id).body;
+}
+function editUser(id) {
+  let x = find("Users", id) || {};
+  modal(
+    "Akun karyawan",
+    form(
+      "user",
+      field("name", "Nama", x.name) +
+        field("email", "Email Google", x.id, "email") +
+        sel("role", "Peran", ["Operator", "Kasir", "Admin", "Owner"], x.role) +
+        tick("active", "Aktif", x.active !== false),
+    ),
+  );
+}
+let exportRows = [];
+function extraReport() {
+  let today = d.Queues.filter(
+      (q) => (!from || q.day >= from) && (!to || q.day <= to) && match(q),
+    ),
+    valid = (t) => (!from || hari(t) >= from) && (!to || hari(t) <= to);
+  let buckets = Array.from(
+    { length: 24 },
+    (_, i) =>
+      today.filter((x) => new Date(x.at + 25200000).getUTCHours() === i).length,
+  );
+  let bs = d.Bookings.filter((x) => valid(x.start)),
+    msgs = d.AntrianNotif.filter((x) => valid(x.at));
+  return (
+    "<div class=split>" +
+    card(
+      "Jam kedatangan • WIB",
+      buckets
+        .map((n, i) =>
+          n
+            ? "<div class=row>" +
+              i +
+              '.00 <progress value="' +
+              n +
+              '" max="' +
+              Math.max(...buckets) +
+              '"></progress> ' +
+              n +
+              "</div>"
+            : "",
+        )
+        .join("") || empty(),
+    ) +
+    card(
+      "Kunjungan dan pesan",
+      table("Indikator|Jumlah", [
+        ["Booking hadir", bs.filter((x) => x.status === "Hadir").length],
+        ["Booking batal", bs.filter((x) => x.status === "Batal").length],
+        [
+          "Kunjungan berulang",
+          today.filter((q) =>
+            d.Queues.some(
+              (x) => x.customer === q.customer && x.at < q.at && x.paid,
+            ),
+          ).length,
+        ],
+        [
+          "Pesan diterima penyedia",
+          msgs.filter((x) =>
+            ["Dikirim", "Diterima penyedia"].includes(x.status),
+          ).length,
+        ],
+        [
+          "Pemeriksaan ulang",
+          d.Inspections.filter((x) => valid(x.at) && !x.pass).length,
+        ],
+      ]),
+    ) +
+    "</div>"
+  );
+}
+function report() {
+  let within = (t) => (!from || hari(t) >= from) && (!to || hari(t) <= to),
+    p = d.Payments.filter((x) => within(x.at) && match(qby(x.q))),
+    qs = d.Queues.filter((x) => within(x.paidAt) && x.paid && match(x)),
+    prods = qs.filter(
+      (x) => d.TransactionItems.filter((r) => r.q === x.id).length > 1,
+    ),
+    k = d.Commissions.filter((x) => within(x.at) && x.status !== "Batal");
+  exportRows = [
+    ["Tanggal", "Invoice", "Kasir", "Metode", "Nominal", "Referensi"],
+    ...p.map((x) => [
+      dt(x.at),
+      qby(x.q).invoice,
+      x.by,
+      x.method,
+      x.amount,
+      x.ref || x.original,
+    ]),
+  ];
+  let items = new Map();
+  for (let q of qs) {
+    let rows = d.TransactionItems.filter((r) => r.q === q.id),
+      left = q.total;
+    rows.forEach((r, i) => {
+      let n =
+        i === rows.length - 1
+          ? left
+          : Math.round((r.qty * r.price * q.total) / q.subtotal);
+      left -= n;
+      items.set(r.name, (items.get(r.name) || 0) + n);
+    });
+  }
+  return (
+    row(
+      `<label>Dari <input type=date value="${from}" onchange="from=this.value;content()"></label><label>Sampai <input type=date value="${to}" onchange="to=this.value;content()"></label>` +
+        btn("CSV pembayaran", "csv()", "lime") +
+        btn("Cetak / PDF", "print()"),
+    ) +
+    tiles("Penerimaan bersih|Refund|Jasa dengan produk|Komisi periode", [
+      rp(sum(p)),
+      rp(-sum(p.filter((x) => x.amount < 0))),
+      qs.length ? Math.round((100 * prods.length) / qs.length) + "%" : "—",
+      rp(sum(k)),
+    ]) +
+    card(
+      "Pembayaran",
+      table(
+        exportRows[0].join("|"),
+        exportRows.slice(1).map((r) => r.map(E)),
+      ),
+    ) +
+    card(
+      "Penjualan lunas per item",
+      table(
+        "Item|Nilai setelah potongan",
+        [...items].map(([x, v]) => [E(x), rp(v)]),
+      ),
+    ) +
+    card("Performa tim", ranking()) +
+    extraReport()
+  );
+}
+function csv() {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob(
+      [
+        "\ufeff" +
+          exportRows
+            .map((row) =>
+              row
+                .map(
+                  (x) =>
+                    '"' +
+                    String(x ?? "")
+                      .replace(/^[=+\-@]/, (s) =>
+                        typeof x === "number" ? s : "'" + s,
+                      )
+                      .replaceAll('"', '""') +
+                    '"',
+                )
+                .join(","),
+            )
+            .join("\r\n"),
+      ],
+      { type: "text/csv" },
+    ),
+  );
+  a.download = "Pembayaran-OtoSteam.csv";
+  a.click();
+}
+function ranking() {
+  if (level === 4)
+    return table(
+      "Nama|Selesai",
+      d.Rank.map((x) => [E(x.name), x.n]),
+    );
+  return table(
+    "Nama|Selesai|Durasi rata-rata|Rating",
+    d.Users.map((x) => {
+      let qs = d.Queues.filter(
+          (q) =>
+            q.team.includes(x.id) &&
+            [3, 4].includes(q.stage) &&
+            (!from || hari(q.finished) >= from) &&
+            (!to || hari(q.finished) <= to),
+        ),
+        ratings = (d.Ratings || []).filter((r) => qs.some((q) => q.id === r.q));
+      return [
+        E(x.name),
+        qs.length,
+        qs.length
+          ? Math.round(
+              qs.reduce((n, q) => n + q.finished - q.started, 0) /
+                qs.length /
+                60000,
+            ) + " menit"
+          : "—",
+        ratings.length
+          ? (sum(ratings, "score") / ratings.length).toFixed(1)
+          : "—",
+      ];
+    }).sort((a, b) => b[1] - a[1]),
+  );
+}
+const views = {
+  dash: dashboard,
+  queue: board,
+  settings: setting,
+  marketing,
+  report,
+  commission: comm,
+  shift: shiftPage,
+  pos: () =>
+    card(
+      "Pilih kendaraan • tagihan terbuka",
+      myShift()
+        ? "<div class=grid>" +
+            d.Queues.filter((x) => !x.paid && x.stage < 5 && match(x))
+              .map((x) =>
+                card(
+                  E(x.plate),
+                  E(x.service) +
+                    "<p>" +
+                    rp((x.total ?? x.amount) - (x.received || 0)) +
+                    "</p>" +
+                    act("Bayar", "pos", x.id, "lime"),
+                ),
+              )
+              .join("") +
+            "</div>"
+        : link("Buka shift", "shift", "lime"),
+    ),
+  tx: () => card("Semua kunjungan", qtable(reverse(d.Queues))),
+  cancel: () =>
+    card(
+      "Pembatalan dan diskon",
+      table(
+        "Pelat|Pengaju|Alasan|Nilai|Keputusan",
+        reverse(d.Cancellations).map((x) => [
+          E(qby(x.q).plate),
+          nameOf(x.by),
+          E(x.reason),
+          rp(x.discount || qby(x.q).received),
+          x.status === "Menunggu"
+            ? act("Tinjau", "decision", x.id)
+            : E(x.status),
+        ]),
+      ),
+    ),
+  servicesAdmin: () => catalog("Services"),
+  products: () => catalog("Products"),
+  bookings: () =>
+    card(
+      "Jadwal reservasi",
+      table(
+        "Jadwal WIB|Nama|Pelat|Status|Aksi",
+        reverse(d.Bookings)
+          .filter(match)
+          .map((b) => [
+            E(b.time),
+            E(b.name),
+            E(b.plate),
+            E(b.status),
+            b.status === "Booking"
+              ? row(
+                  form("checkin", "", "Check-in", { id: b.id }, "queue") +
+                    form("unbook", "", "Batalkan", { id: b.id }),
+                )
+              : "",
+          ]),
+      ),
+    ),
+  crm: () =>
+    card(
+      "Kontak dan member",
+      table(
+        "Nama|WhatsApp|Poin|Promo|Riwayat",
+        d.Customers.filter((m) =>
+          (m.phone + m.name).toLowerCase().includes(filter.toLowerCase()),
+        ).map((m) => [
+          E(m.name),
+          E(m.phone),
+          saldo(d, m.id),
+          m.promo ? "Ya" : "Tidak",
+          act("Profil", "contact", m.id),
+        ]),
+      ),
+    ),
+  attendance: () =>
+    card(
+      "Kehadiran",
+      form(
+        "attend",
+        "",
+        d.Attendance.some((r) => r.user === u.id && r.day === hari())
+          ? "Absen pulang"
+          : "Absen masuk",
+      ) +
+        table(
+          "Nama|Masuk|Pulang",
+          reverse(d.Attendance).map((x) => [
+            nameOf(x.user),
+            dt(x.at),
+            dt(x.end),
+          ]),
+        ),
+    ),
+  ranking: () => card("Peringkat", ranking()),
+  users: () =>
+    card(
+      "Karyawan dan hak akses",
+      btn("Tambah pengguna", "editUser()", "lime") +
+        table(
+          "Nama|Email|Peran|Status|Aksi",
+          d.Users.map((x) => [
+            E(x.name),
+            E(x.id),
+            x.role,
+            x.active ? "Aktif" : "Nonaktif",
+            x.id === u.id ? "Anda" : act("Edit", "editUser", x.id),
+          ]),
+        ),
+    ),
+  logs: () =>
+    card(
+      "Cadangan",
+      form("backup", "", "Buat cadangan") +
+        d.BackupLogs.map(
+          (x) => "<p>" + dt(x.at) + " · " + E(x.id) + "</p>",
+        ).join(""),
+    ) +
+    card(
+      "Audit",
+      table(
+        "Waktu|Pengguna|Aksi|Referensi",
+        reverse(d.ActivityLogs).map((x) => [
+          dt(x.at),
+          E(x.by),
+          E(x.action),
+          E(x.ref),
+        ]),
+      ),
+    ),
+};

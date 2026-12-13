@@ -1,31 +1,25 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <meta name="theme-color" content="#182C3C">
-  <title>OtoSteam — Sistem Kasir, Antrean & POS Cuci Steam</title>
-  <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Montserrat:ital,wght@0,700;0,800;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/style.css?v=1.1.0">
-</head>
-<body>
-  <div id="top-progress" class="top-progress" aria-hidden="true"></div>
-  <div id="toast-root" class="toast-root" aria-live="polite"></div>
-  <div id="modal-root" class="modal-root" aria-hidden="true"></div>
-
-  <div id="app"></div>
-
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js" defer></script>
-  <script src="./js/config.js?v=1.1.0" defer></script>
-  <script src="./js/ikon.js?v=1.1.0" defer></script>
-  <script src="./js/demo.js?v=1.1.0" defer></script>
-  <script src="./js/api.js?v=1.1.0" defer></script>
-  <script src="./js/charts.js?v=1.1.0" defer></script>
-  <script src="./js/struk-printer.js?v=1.1.0" defer></script>
-  <script src="./js/app.js?v=1.1.0" defer></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OtoSteam • Car Wash & Auto Care</title>
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#102f43" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app"><h2>Memuat OtoSteam…</h2></div>
+    <dialog id="dlg"></dialog>
+    <output hidden id="msg"></output>
+    <script src="js/config.js"></script>
+    <script src="js/lucide.js"></script>
+    <script src="js/qrcode.js"></script>
+    <script src="js/core.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/staf.js"></script>
+    <script src="js/print.js"></script>
+    <script src="js/start.js"></script>
+  </body>
 </html>
