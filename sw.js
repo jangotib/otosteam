@@ -1,18 +1,18 @@
-const CACHE_NAME = 'otosteam-pwa-v1.0.0';
+const CACHE_NAME = 'otosteam-pwa-v1.1.0';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './css/style.css?v=1.0.0',
-  './js/config.js?v=1.0.0',
-  './js/ikon.js?v=1.0.0',
-  './js/demo.js?v=1.0.0',
-  './js/api.js?v=1.0.0',
-  './js/charts.js?v=1.0.0',
-  './js/struk-printer.js?v=1.0.0',
-  './js/app.js?v=1.0.0'
+  './css/style.css?v=1.1.0',
+  './js/config.js?v=1.1.0',
+  './js/ikon.js?v=1.1.0',
+  './js/demo.js?v=1.1.0',
+  './js/api.js?v=1.1.0',
+  './js/charts.js?v=1.1.0',
+  './js/struk-printer.js?v=1.1.0',
+  './js/app.js?v=1.1.0'
 ];
 
 self.addEventListener('install', (e) => {
