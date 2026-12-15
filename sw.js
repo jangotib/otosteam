@@ -1,5 +1,5 @@
 const prefix = "otosteam-" + self.registration.scope + "-",
-  version = prefix + "2.1.0";
+  version = prefix + "3.0.0";
 const paths = [
   "./",
   "index.html",
@@ -18,6 +18,7 @@ const paths = [
     "print",
     "qrcode",
     "staf",
+    "v3",
     "start",
   ].map((x) => "js/" + x + ".js"),
 ].map((x) => new URL(x, self.registration.scope).href);

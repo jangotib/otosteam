@@ -5,9 +5,17 @@ const api = APP_CONFIG.GAS_URL,
     String(x ?? "").replace(/[&<>"']/g, (s) => "&#" + s.charCodeAt(0) + ";"),
   rp = (n) => "Rp" + Number(n || 0).toLocaleString("id-ID"),
   dt = (t) =>
-    t ? new Date(t).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) : "—",
-  ic = (n) => `<i data-lucide="${n}"></i>`,
-  logo = `<a class="logo" href="#home">${ic("cog")}<div>Oto<span>Steam</span><small>CAR WASH & AUTO CARE</small></div></a>`;
+    t
+      ? new Date(t).toLocaleString("id-ID", {
+          timeZone: ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"][
+            (c.offset || 7) - 7
+          ],
+        })
+      : "—",
+  ic = (n) => `<i data-lucide="${n}"></i>`;
+let logo = "",
+  brand = identity3(),
+  version3 = "";
 const btn = (t, f, cl = "") =>
     `<button type="button" class="${cl}" onclick="${E(f)}">${t}</button>`,
   link = (t, h, cl = "") => `<a class="${cl}" href="#${E(h)}">${t}</a>`,
@@ -36,8 +44,9 @@ const btn = (t, f, cl = "") =>
     "Selesai",
     "Diambil",
     "Batal",
+    "Tidak hadir",
   ],
-  status = (q) => tag(statuses[q.stage], q.stage),
+  status = (q) => tag(state3(q), q.stage),
   empty = (s = "Belum ada data") =>
     `<p class="mut center">${ic("inbox")} ${s}</p>`;
 let d,
@@ -69,7 +78,8 @@ function modal(title, html) {
   dlg.innerHTML =
     row("<h2>" + title + "</h2>" + btn("✕", "dlg.close()", "end")) +
     "<div id=errorBox></div>" +
-    html;
+    html +
+    (title === "Pratinjau struk" ? "" : credit3());
   if (!dlg.open) dlg.showModal();
   icons();
 }
@@ -117,6 +127,7 @@ function demoInit() {
         t,
       );
     if (i < 18) run("stage", { id, stage: 1 }, t);
+    if (i < 17) run("dry", { id }, t);
     if (i < 17)
       run("stage", { id, stage: 2, clean: true, dry: true, inside: true }, t);
     if (i < 16) {
@@ -140,7 +151,23 @@ function demoInit() {
 function demoRun(a, p) {
   let old = structuredClone(db),
     out = {};
-  if (a === "login")
+  if (a === "login" && p.developer)
+    u = { role: "Developer", id: "dev:demo", name: "developer@demo.id" };
+  else if (a === "media") {
+    old.MediaLibrary.push({ id: uid(), label: p.label, img: p.img });
+  } else if (a === "deleteMedia") {
+    cek(
+      !JSON.stringify([
+        old.Branding,
+        old.LandingPage,
+        old.BrandingHistory.slice(-10),
+      ]).includes(p.id),
+      "Masih dipakai",
+    );
+    old.MediaLibrary.find((x) => x.id === p.id).deleted = true;
+  } else if (a === "mediaRead")
+    return { image: old.MediaLibrary.find((x) => x.id === p.id).img };
+  else if (a === "login")
     u = old.Users.find((x) => x.id === p.credential && x.active) || {};
   else if (a === "logout") u = {};
   else if (a === "backup")
@@ -150,6 +177,7 @@ function demoRun(a, p) {
   else if (a === "photoRead")
     return { img: old.VehiclePhotos.find((x) => x.id === p.id).img };
   else if (a !== "boot") {
+    if (a === "book") cek(p.otp === "123456", "OTP demo 123456");
     out = jalan(old, u, a, p, uid());
     old.ActivityLogs.push({ action: a, at: Date.now(), by: u.id || "Publik" });
   }
@@ -162,6 +190,8 @@ function demoRun(a, p) {
   return { data: layar(db, u, p.key || out.code), user: u, ...out };
 }
 async function request(a, p = {}, id = uid(), retry = 1) {
+  if (!navigator.onLine && !demo && a !== "boot")
+    throw Error("Offline. Sambungkan kembali sebelum menyimpan.");
   if (demo) return demoRun(a, p);
   let r;
   try {
@@ -186,11 +216,18 @@ function apply(r) {
   d = r.data;
   u = r.user;
   c = d.Settings[0];
+  brand = d.brand || identity3();
+  version3 = r.version;
+  paint3();
   client = r.client;
   fonnte = r.fonnte;
   updated = Date.now();
-  if (r.token) sessionStorage.otoToken = token = r.token;
-  if (!demo)
+  if (r.token) {
+    sessionStorage.removeItem("otoData");
+    sessionStorage.otoToken = token = r.token;
+  }
+
+  if (!demo && !u.role && !d.job && !d.member)
     try {
       sessionStorage.otoData = JSON.stringify(r);
       sessionStorage.otoTime = Date.now();
@@ -209,9 +246,16 @@ async function run(a, p = {}, next = "") {
   let f = document.activeElement;
   if (f?.tagName === "BUTTON") f.disabled = true;
   try {
+    if (a === "login" && page === "developer") p.developer = true;
+    toast("Memproses…");
     let r = await request(a, p);
     apply(r);
     if (a === "logout") {
+      media3.clear();
+      loading3.clear();
+      pending3 = null;
+      step3 = 0;
+      tab3 = "setup";
       sessionStorage.removeItem("otoToken");
       sessionStorage.removeItem("otoData");
       token = "";
@@ -225,12 +269,23 @@ async function run(a, p = {}, next = "") {
       next = "track";
     }
     if (a === "login" || a === "emergencyLogin")
-      next = u.role === "Operator" ? "queue" : "dash";
+      next =
+        u.role === "Developer"
+          ? "developer"
+          : u.role === "Operator"
+            ? "queue"
+            : "dash";
     dlg.close();
     if (next) location.hash = next;
     render();
     toast("Berhasil" + (demo ? " · Demo lokal" : ""));
-    if (a === "pay") receipt(p.id);
+    if (a === "pay") receipt(p.id, true);
+    if (["arrive", "call", "skip", "dry"].includes(a)) job(p.id);
+    if (a === "install") {
+      step3 = d.install.step;
+      render();
+      window.scrollTo(0, 0);
+    }
     if (a === "walk") job(r.code);
   } catch (e) {
     fail(e);
@@ -247,6 +302,12 @@ document.addEventListener("submit", (e) => {
       ...JSON.parse(f.dataset.extra),
     },
     a = f.dataset.action;
+  if (a === "draft" || (a === "install" && p.step === 2))
+    p = { step: p.step, brand: Object.fromEntries(new FormData(f)) };
+  if (a === "install" && p.step === 5)
+    p.modules = Object.fromEntries(
+      ["online", "member", "marketing", "tv"].map((k) => [k, !!p[k]]),
+    );
   if (a === "emergencyLogin") f.elements.password.value = "";
   if (a === "track") {
     key = sessionStorage.otoKey = p.key;
@@ -296,7 +357,9 @@ function qr(s) {
   return "<div class=qr>" + x.createSvgTag({ scalable: true }) + "</div>";
 }
 function utama() {
-  return `<header>${logo}<nav>${link("Beranda", "home")}${link("Layanan", "services")}${link("Cara Kerja", "how")}${link("Booking", "book")}${link("Kontak", "contact")}</nav>${link("Pesan Sekarang", "book", "lime")}</header>`;
+  let routes = ["home", "services", "how", "book", "contact"],
+    labels = brand.nav.split("|");
+  return `<header>${logo}<nav>${[...brand.order].map((n) => link((brand.icons ? ic(brand.icons.split("|")[n - 1]) : "") + E(labels[n - 1]), routes[n - 1])).join("")}</nav>${link(E(brand.cta), "book", "lime")}</header>`;
 }
 function packs(list) {
   return (
@@ -304,17 +367,41 @@ function packs(list) {
     list
       .map(
         (s, i) =>
-          `<a class=pack href="#book/${encodeURIComponent(s.id)}"><img src="${s.img || 1}.webp" alt=""><div class=row>${E(s.name)}<b>${rp(s.price)}</b></div><p>${ic(["car", "wind", "sparkles"][i % 3])}${["Cuci bodi, velg, ban, dan pengeringan.", "Vacuum interior, dashboard, dan perawatan kabin.", "Perawatan eksterior dan interior menyeluruh."][i % 3]} · ${s.duration} menit</p></a>`,
+          `<a class=pack href="#book/${encodeURIComponent(s.id)}"><img src="${img3(brand["photo" + (i + 1)], i + 1 + ".webp")}" alt="${E(s.name)}"><div class=row>${E(s.name)}<b>${rp(s.price)}</b></div><p>${ic(["car", "wind", "sparkles"][i])}${E(s.name)} · Cuci ${s.duration} menit</p></a>`,
       )
       .join("") +
     "</div>"
   );
 }
 function landing() {
-  return `<div class=landing>${utama()}<div class=hero><h1>Mobil<br>Bersih,<br><span style="color:white">Kilap<br>Kembali.</span></h1><p>Perawatan profesional untuk<br>mobil yang selalu tampil prima.</p><div class=brush>${link("Booking Sekarang " + ic("arrow-right"), "book", "navy")}</div></div>
-<div class=services><div class=row><h2 class="race brush">Layanan<br>Terbaik<br>Kami</h2><p>Perawatan profesional<br>untuk kendaraan yang<br>bersih dan nyaman.</p></div>${packs(d.Services.filter((s) => s.active).slice(0, 3))}</div>
-<div class=how id=how><section><h2 class="race brush">Cara Kerjanya</h2><div class=row>${["Booking Online", "Datang ke OtoSteam", "Nikmati Hasilnya"].map((x, i) => `<div>${tag("0" + (i + 1), 3)} ${ic(["calendar", "car", "sparkles"][i])}<b>${x}</b>${["Pilih paket dan jadwal.", "Serahkan kendaraan Anda.", "Mobil siap digunakan."][i]}</div>`).join("")}</div>${link("Booking Sekarang →", "book", "lime")}</section></div>
-<header id=contact>${logo}<div>${link("Lacak booking", "track")} · ${link("Member", "member")} · ${link("Masuk staf", "login")}</div><div>${E(c.address)}<br>${E(c.phone)} · ${c.open}.00–${c.close}.00 WIB</div>${inst ? btn("Pasang aplikasi", "inst.prompt()", "lime") : ""}</header></div>`;
+  let h = brand.headline.split("|").map(E),
+    ids = brand.featured.split("|"),
+    list = brand.featured
+      ? ids.map((id) => find("Services", id)).filter((x) => x?.active)
+      : d.Services.filter((s) => s.active);
+  return `<div class=landing>${utama()}<div class=hero role=region aria-label="${E(brand.alt)}"><h1>${h[0]}<br>${h[1]}<br><span style="color:white">${h[2]}<br>${h[3]}</span></h1><p>${E(brand.description)}</p><div class=brush>${link(E(brand.cta) + " " + ic("arrow-right"), "book", "navy")}</div></div>
+ <div class=availability>${live3(list[0]?.id)} ${link("Lacak tiket →", "track")}</div>
+ <div class=services><div class=row><h2 class="race brush">Layanan<br>Terbaik<br>Kami</h2><p>Perawatan profesional<br>untuk kendaraan yang<br>bersih dan nyaman.</p></div>${packs(list.slice(0, 3))}</div>
+ <div class=how id=how><section><h2 class="race brush">Cara Kerjanya</h2><div class=row>${brand.steps
+   .split("|")
+   .map(
+     (x, i) =>
+       `<div>${tag("0" + (i + 1), 3)} ${ic(["list", "ticket", "car"][i])}<b>${E(x)}</b>${["Cek estimasi hari ini.", "Simpan tiket pribadi.", "Tunjukkan tiket di kasir."][i]}</div>`,
+   )
+   .join("")}</div>${link(E(brand.cta) + " →", "book", "lime")}</section></div>
+ ${brand.gallery
+   .split("|")
+   .filter(Boolean)
+   .map(
+     (id) =>
+       '<img width="30%" alt="' +
+       E(brand.alt) +
+       '" src="' +
+       img3(id, "0.webp") +
+       '">',
+   )
+   .join("")}
+ <header id=contact>${logo}<div>${link("Lacak tiket", "track")} · ${d.flags.member ? link("Member", "member") + " · " : ""}${link("Masuk staf", "login")}</div><div>${E(c.address)}<br>${E(c.phone)} · ${c.open}.00–${c.close}.00 ${zone3()}<br>${E(brand.footer)} ${brand.map ? '<a href="' + E(brand.map) + '">Peta</a>' : ""} ${brand.social ? '<a href="' + E(brand.social) + '">Media sosial</a>' : ""}</div>${inst ? btn("Pasang aplikasi", "inst.prompt()", "lime") : ""}</header></div>`;
 }
 function fields(sid) {
   return (
@@ -338,48 +425,34 @@ function fields(sid) {
   );
 }
 function booking(sid) {
+  if (!d.flags.online)
+    return card("Antrean online tidak aktif", link("Lacak tiket", "track"));
   return card(
-    "Booking online",
+    "Antrean hari ini",
     form(
       "book",
       fields(sid) +
+        "<div id=slots></div>" +
+        btn("Kirim OTP WhatsApp", "sendPin3(this.form)") +
         field(
-          "date",
-          "Tanggal",
-          hari(),
-          "date",
-          'required min="' + hari() + '"',
-        ) +
-        "<div id=slots></div>",
-      "Konfirmasi booking",
-    ),
+          "otp",
+          demo ? "Kode demo 123456" : "Kode OTP (5 menit)",
+          "",
+          "text",
+          'required pattern="[0-9]{6}" inputmode=numeric',
+        ),
+      "Ambil nomor antrean",
+    ) + link("Sudah punya tiket?", "track"),
   );
 }
 function slots() {
   let f = $("slots")?.closest("form");
   if (!f) return;
-  let s = find("Services", f.service.value);
-  if (!s) return;
-  let times = [];
-  for (let i = c.open * 60; i < c.close * 60; i += 15) {
-    let h =
-      f.date.value +
-      "T" +
-      String(Math.floor(i / 60)).padStart(2, "0") +
-      ":" +
-      String(i % 60).padStart(2, "0");
-    if (ruang(d, s, h)) times.push([h, h.slice(11)]);
-  }
-  $("slots").innerHTML =
-    sel(
-      "time",
-      times.length
-        ? "Waktu tersedia (WIB)"
-        : "Tidak ada slot. Pilih hari lain.",
-      times,
-    ) +
-    `<h2>${rp(harga(d, s, f.type.value))} · ${s.duration} menit</h2><p>${E(c.address)}</p>`;
-  f.querySelector("button").disabled = !times.length;
+  let s = find("Services", f.elements.service.value);
+  $("slots").innerHTML = s
+    ? "<h2>" + rp(harga(d, s, f.elements.type.value)) + "</h2>" + live3(s.id)
+    : "Layanan tidak tersedia";
+  f.querySelector(".lime").disabled = !s || !!d.offers[s.id]?.reason;
 }
 document.addEventListener("change", (e) => {
   if (["date", "type", "service"].includes(e.target.name)) slots();
@@ -390,28 +463,15 @@ function tracking() {
     m = d.member;
   return (
     card(
-      "Lacak booking atau cek poin",
+      "Lacak tiket atau cek poin",
       form("track", field("key", "Kode pribadi", key), "Periksa"),
     ) +
-    (b
-      ? card(
-          "Booking • " + E(b.plate),
-          `<p>${E(b.time)} WIB · ${rp(b.amount)} · ${E(b.status)}</p><small>Simpan kode ini. Jangan bagikan.</small><p>${E(b.id)}</p>${qr(b.id)}` +
-            (b.status === "Booking"
-              ? form(
-                  "reschedule",
-                  field("time", "Jadwal baru (WIB)", b.time, "datetime-local"),
-                  "Ubah jadwal",
-                  { id: b.id, key },
-                ) + form("unbook", "", "Batalkan booking", { id: b.id, key })
-              : ""),
-        )
-      : "") +
     (q
       ? card(
           E(q.number),
           status(q) +
             E(q.service) +
+            ticket3(q) +
             (q.stage === 4
               ? form(
                   "rate",

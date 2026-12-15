@@ -1,7 +1,7 @@
 const menus = [
   ["dash", "Dashboard", "layout-dashboard", 3, "Menu utama"],
   ["queue", "Antrean", "layers", 4, "Operasional"],
-  ["bookings", "Booking", "calendar", 3],
+  ["bookings", "Arsip booking", "archive", 2],
   ["pos", "Kasir / POS", "shopping-cart", 3],
   ["tx", "Transaksi", "receipt", 3],
   ["cancel", "Persetujuan", "shield-check", 2],
@@ -69,13 +69,17 @@ function tiles(labels, values) {
 }
 function shell() {
   level = ["", "Owner", "Admin", "Kasir", "Operator"].indexOf(u.role);
-  let list = menus.filter((x) => x[3] >= level && (level !== 4 || x[3] === 4)),
+  let list = menus.filter(
+      (x) =>
+        d.flags[x[0]] !== false && x[3] >= level && (level !== 4 || x[3] === 4),
+    ),
     active = list.find((x) => x[0] === page) || list[0];
   page = active[0];
   let nav = (x) => link(ic(x[2]) + x[1], x[0], page === x[0] ? "on" : "");
   return (
     "<aside id=side>" +
     logo +
+    credit3() +
     btn("Tutup menu", "side.classList.remove('open')", "menu") +
     list
       .map(
@@ -86,7 +90,7 @@ function shell() {
     btn("Keluar", "run('logout')", "danger") +
     "</aside><main><nav>" +
     btn(ic("menu"), "side.classList.toggle('open')", "menu") +
-    link("OtoSteam", "home") +
+    link(E(c.name), "home") +
     " / " +
     active[1] +
     (level <= 3
@@ -188,13 +192,16 @@ function job(id) {
           formBody,
           [
             "Mulai cuci",
-            "Kirim ke pemeriksaan",
+            "Mulai pengeringan",
             "Lulus pemeriksaan",
             "Serahkan kendaraan",
           ][q.stage],
           { id, stage: q.stage },
         )
       : "";
+  if (q.stage === 2 && q.drying && !q.checked)
+    step = form("dry", "", "Lanjut ke pemeriksaan", { id });
+  if (q.stage === 0 && cash) step = queueActions3(q) + (absent3(q) ? "" : step);
   modal(
     E(q.plate),
     row(status(q) + E(q.service)) +
@@ -206,7 +213,7 @@ function job(id) {
       step +
       "<hr>" +
       row(
-        (cash && q.stage < 5 && !q.paid
+        (cash && !absent3(q) && q.stage < 5 && !q.paid
           ? act("Kasir", "pos", id, "navy")
           : "") +
           (cash && q.invoice ? act("Struk", "receipt", id) : "") +
@@ -317,7 +324,9 @@ function pos(id) {
               )
               .join("") +
             num("discount", "Diskon (Rp)") +
-            num("points", "Gunakan poin • saldo " + saldo(d, q.customer))
+            (d.flags.member
+              ? num("points", "Gunakan poin • saldo " + saldo(d, q.customer))
+              : "<input type=hidden name=points value=0>")
       }</section><section><div class="card dark" id=total></div>${num("cash", "Tunai diterima") + num("qr", "QRIS terverifikasi") + num("bank", "Transfer terverifikasi") + field("ref", "Referensi non-tunai", "", "text", "")}<h3 id=change></h3></section></div>`,
       "Konfirmasi pembayaran",
       { id },
@@ -344,13 +353,13 @@ function calc() {
     (left > 0 ? "Sisa " : "Kembali ") + rp(Math.abs(left));
 }
 function dashboard() {
-  let today = hari(),
+  let today = localDay3(),
     qs = d.Queues.filter((q) => q.day === today && q.stage < 5),
-    pays = d.Payments.filter((x) => hari(x.at) === today),
+    pays = d.Payments.filter((x) => localDay3(x.at) === today),
     v = Array.from({ length: 7 }, (_, i) =>
       sum(
         d.Payments.filter(
-          (x) => hari(x.at) === hari(Date.now() - (6 - i) * 86400000),
+          (x) => localDay3(x.at) === localDay3(Date.now() - (6 - i) * 86400000),
         ),
       ),
     ),
@@ -376,7 +385,7 @@ function dashboard() {
           : rp(
               sum(
                 d.Commissions.filter(
-                  (x) => hari(x.at) === today && x.status !== "Batal",
+                  (x) => localDay3(x.at) === today && x.status !== "Batal",
                 ),
               ),
             ),
@@ -397,7 +406,7 @@ function dashboard() {
     card(
       "Tren omzet",
       "<small>7 hari terakhir · pembayaran bersih</small>" +
-        `<svg class=chart viewBox="0 0 480 190"><defs><linearGradient id=l x2="0" y2="1"><stop stop-color="#d4fa00" stop-opacity=".55"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><path d="M${pts.join("L")}V160H24Z" fill="url(#l)"/><path d="M${pts.join("L")}" stroke="#102f43" stroke-width="3" fill="none"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="5" fill="#d4fa00" stroke="#102f43"><title>${rp(v[i])}</title></circle><text x="${x}" y="181" text-anchor="middle" font-size="12">${hari(Date.now() - (6 - i) * 86400000).slice(5)}</text>`).join("")}</svg>`,
+        `<svg class=chart viewBox="0 0 480 190"><defs><linearGradient id=l x2="0" y2="1"><stop stop-color="#d4fa00" stop-opacity=".55"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><path d="M${pts.join("L")}V160H24Z" fill="url(#l)"/><path d="M${pts.join("L")}" stroke="#102f43" stroke-width="3" fill="none"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="5" fill="#d4fa00" stroke="#102f43"><title>${rp(v[i])}</title></circle><text x="${x}" y="181" text-anchor="middle" font-size="12">${localDay3(Date.now() - (6 - i) * 86400000).slice(5)}</text>`).join("")}</svg>`,
     ) +
     card(
       "Metode pembayaran",
@@ -415,7 +424,8 @@ function dashboard() {
 }
 function board() {
   return (
-    (level === 4
+    controls3() +
+    ((level === 4
       ? tiles("Tugas aktif|Selesai|Komisi menunggu|Sudah dibayar", [
           d.Queues.filter((q) => q.stage < 3).length,
           d.Queues.filter((q) => [3, 4].includes(q.stage)).length,
@@ -429,45 +439,51 @@ function board() {
           rp(sum(d.Commissions.filter((r) => r.status === "Dibayar"))),
         ])
       : "") +
-    "<div class=board>" +
-    statuses
-      .slice(0, 4)
-      .map((s, i) => {
-        let list = d.Queues.filter((q) => q.stage === i && match(q));
-        return (
-          "<div><h3>" +
-          tag(s, i) +
-          " " +
-          list.length +
-          "</h3>" +
-          (list
-            .map((q) =>
-              card(
+      "<div class=board>" +
+      statuses
+        .slice(0, 4)
+        .map((s, i) => {
+          let list = d.Queues.filter((q) => q.stage === i && match(q));
+          if (i === 0)
+            list.sort(
+              (a, b) =>
+                Number(!!b.skipped && !!b.arrived) -
+                  Number(!!a.skipped && !!a.arrived) || a.at - b.at,
+            );
+          return (
+            "<div><h3>" +
+            tag(s, i) +
+            " " +
+            list.length +
+            "</h3>" +
+            (list
+              .map((q) =>
+                card(
+                  E(q.number) + " " + status(q),
+                  `<b>${E(q.plate)}</b><p>${E(q.service)}</p><small>${q.team.map(nameOf).join(", ")} <span data-clock="${q.started || q.at || ""}"></span></small><p>${level === 4 ? "" : tag(q.paid ? "Lunas" : "Belum lunas", q.paid ? 3 : 0)}</p>` +
+                    act("Buka tugas →", "job", q.id, "navy"),
+                ),
+              )
+              .join("") || empty("Kosong")) +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>" +
+      (level === 4
+        ? card(
+            "Riwayat saya",
+            table(
+              "Nomor|Pelat|Paket|Tahap",
+              reverse(d.Queues).map((q) => [
                 E(q.number),
-                `<b>${E(q.plate)}</b><p>${E(q.service)}</p><small>${q.team.map(nameOf).join(", ")} <span data-clock="${q.started || q.at || ""}"></span></small><p>${level === 4 ? "" : tag(q.paid ? "Lunas" : "Belum lunas", q.paid ? 3 : 0)}</p>` +
-                  act("Buka tugas →", "job", q.id, "navy"),
-              ),
-            )
-            .join("") || empty("Kosong")) +
-          "</div>"
-        );
-      })
-      .join("") +
-    "</div>" +
-    (level === 4
-      ? card(
-          "Riwayat saya",
-          table(
-            "Nomor|Pelat|Paket|Tahap",
-            reverse(d.Queues).map((q) => [
-              E(q.number),
-              E(q.plate),
-              E(q.service),
-              status(q),
-            ]),
-          ),
-        )
-      : "")
+                E(q.plate),
+                E(q.service),
+                status(q),
+              ]),
+            ),
+          )
+        : ""))
   );
 }
 function edit(k, id) {
@@ -534,8 +550,8 @@ function contact(id) {
         "Simpan preferensi",
         { id },
       ) +
-      (r ? act("Kode member", "showKey", r.code) : "") +
-      (!r || level <= 2
+      (d.flags.member && r ? act("Kode member", "showKey", r.code) : "") +
+      (d.flags.member && (!r || level <= 2)
         ? form(
             "member",
             "",
@@ -672,7 +688,7 @@ function marketing() {
         num("min", "Minimal kunjungan lunas") +
           field(
             "time",
-            "Jadwal WIB (kosong untuk sekarang)",
+            "Jadwal lokal (kosong untuk sekarang)",
             "",
             "datetime-local",
             "",
@@ -728,60 +744,64 @@ function marketing() {
 }
 function setting() {
   return (
-    "<div class=split>" +
-    card(
-      "Profil usaha",
-      form(
-        "settings",
-        field("name", "Nama", c.name) +
+    settings3() +
+    ("<div class=split>" +
+      card(
+        "Profil usaha",
+        form(
+          "settings",
+
           field("address", "Alamat", c.address, "text", "") +
-          field("phone", "Kontak", c.phone, "text", "") +
-          [
-            ["open", "Jam buka WIB"],
-            ["close", "Jam tutup WIB"],
-            ["bays", "Tempat cuci"],
-            ["limit", "Batas diskon kasir (%)"],
-            ["step", "Belanja untuk 1 poin"],
-            ["worth", "Nilai tukar 1 poin"],
-          ]
-            .map(([k, l]) => num(k, l, c[k]))
-            .join("") +
-          tick("wa", "WhatsApp via Fonnte", c.wa) +
-          tick("mail", "Email", c.mail) +
-          sel("batch", "Pesan per menit", [10, 20, 50], c.batch),
-      ),
-    ) +
-    "<div>" +
-    card(
-      "Fonnte",
-      demo
-        ? "Tersedia setelah pemasangan GAS"
-        : form(
-            "secret",
-            tag(fonnte ? "Token terpasang" : "Belum diatur") +
-              field(
-                "value",
-                "Token baru",
-                "",
-                "password",
-                'autocomplete="off"',
-              ),
-          ),
-    ) +
-    card(
-      "Model struk",
-      form("template", area("body", "Format teks", d.ST_Template.at(-1).body)) +
-        reverse(d.ST_Template)
-          .map((x) => act("Pulihkan " + dt(x.at), "restoreTemplate", x.id))
-          .join(""),
-    ) +
-    card(
-      "Aplikasi",
-      inst
-        ? btn("Pasang aplikasi", "inst.prompt()")
-        : "Gunakan menu browser → Tambahkan ke layar utama.",
-    ) +
-    "</div></div>"
+            field("phone", "Kontak", c.phone, "text", "") +
+            [
+              ["open", "Jam buka lokal"],
+              ["close", "Jam tutup lokal"],
+              ["bays", "Tempat cuci"],
+              ["limit", "Batas diskon kasir (%)"],
+              ["step", "Belanja untuk 1 poin"],
+              ["worth", "Nilai tukar 1 poin"],
+            ]
+              .map(([k, l]) => num(k, l, c[k]))
+              .join("") +
+            tick("wa", "WhatsApp via Fonnte", c.wa) +
+            tick("mail", "Email", c.mail) +
+            sel("batch", "Pesan per menit", [10, 20, 50], c.batch),
+        ),
+      ) +
+      "<div>" +
+      card(
+        "Fonnte",
+        demo
+          ? "Tersedia setelah pemasangan GAS"
+          : form(
+              "secret",
+              tag(fonnte ? "Token terpasang" : "Belum diatur") +
+                field(
+                  "value",
+                  "Token baru",
+                  "",
+                  "password",
+                  'autocomplete="off"',
+                ),
+            ),
+      ) +
+      card(
+        "Model struk",
+        form(
+          "template",
+          area("body", "Format teks", d.ST_Template.at(-1).body),
+        ) +
+          reverse(d.ST_Template)
+            .map((x) => act("Pulihkan " + dt(x.at), "restoreTemplate", x.id))
+            .join(""),
+      ) +
+      card(
+        "Aplikasi",
+        inst
+          ? btn("Pasang aplikasi", "inst.prompt()")
+          : "Gunakan menu browser → Tambahkan ke layar utama.",
+      ) +
+      "</div></div>")
   );
 }
 function restoreTemplate(id) {
@@ -806,18 +826,21 @@ function extraReport() {
   let today = d.Queues.filter(
       (q) => (!from || q.day >= from) && (!to || q.day <= to) && match(q),
     ),
-    valid = (t) => (!from || hari(t) >= from) && (!to || hari(t) <= to);
+    valid = (t) =>
+      (!from || localDay3(t) >= from) && (!to || localDay3(t) <= to);
   let buckets = Array.from(
     { length: 24 },
     (_, i) =>
-      today.filter((x) => new Date(x.at + 25200000).getUTCHours() === i).length,
+      today.filter(
+        (x) => new Date(x.at + (c.offset || 7) * 3600000).getUTCHours() === i,
+      ).length,
   );
   let bs = d.Bookings.filter((x) => valid(x.start)),
     msgs = d.AntrianNotif.filter((x) => valid(x.at));
   return (
     "<div class=split>" +
     card(
-      "Jam kedatangan • WIB",
+      "Jam kedatangan • " + zone3(),
       buckets
         .map((n, i) =>
           n
@@ -863,13 +886,16 @@ function extraReport() {
   );
 }
 function report() {
-  let within = (t) => (!from || hari(t) >= from) && (!to || hari(t) <= to),
-    p = d.Payments.filter((x) => within(x.at) && match(qby(x.q))),
-    qs = d.Queues.filter((x) => within(x.paidAt) && x.paid && match(x)),
+  let within = (t) =>
+      (!from || localDay3(t) >= from) && (!to || localDay3(t) <= to),
+    p = d.Payments.filter((x) => within(x.at) && reportMatch3(qby(x.q))),
+    qs = d.Queues.filter((x) => within(x.paidAt) && x.paid && reportMatch3(x)),
     prods = qs.filter(
       (x) => d.TransactionItems.filter((r) => r.q === x.id).length > 1,
     ),
-    k = d.Commissions.filter((x) => within(x.at) && x.status !== "Batal");
+    k = d.Commissions.filter(
+      (x) => within(x.at) && x.status !== "Batal" && reportMatch3(qby(x.q)),
+    );
   exportRows = [
     ["Tanggal", "Invoice", "Kasir", "Metode", "Nominal", "Referensi"],
     ...p.map((x) => [
@@ -900,6 +926,7 @@ function report() {
         btn("CSV pembayaran", "csv()", "lime") +
         btn("Cetak / PDF", "print()"),
     ) +
+    trend3(p) +
     tiles("Penerimaan bersih|Refund|Jasa dengan produk|Komisi periode", [
       rp(sum(p)),
       rp(-sum(p.filter((x) => x.amount < 0))),
@@ -950,7 +977,7 @@ function csv() {
       { type: "text/csv" },
     ),
   );
-  a.download = "Pembayaran-OtoSteam.csv";
+  a.download = "Pembayaran-" + c.name + ".csv";
   a.click();
 }
 function ranking() {
@@ -966,8 +993,8 @@ function ranking() {
           (q) =>
             q.team.includes(x.id) &&
             [3, 4].includes(q.stage) &&
-            (!from || hari(q.finished) >= from) &&
-            (!to || hari(q.finished) <= to),
+            (!from || localDay3(q.finished) >= from) &&
+            (!to || localDay3(q.finished) <= to),
         ),
         ratings = (d.Ratings || []).filter((r) => qs.some((q) => q.id === r.q));
       return [
@@ -992,7 +1019,7 @@ const views = {
   queue: board,
   settings: setting,
   marketing,
-  report,
+  report: () => filter3() + stats3() + report(),
   commission: comm,
   shift: shiftPage,
   pos: () =>
@@ -1000,7 +1027,9 @@ const views = {
       "Pilih kendaraan • tagihan terbuka",
       myShift()
         ? "<div class=grid>" +
-            d.Queues.filter((x) => !x.paid && x.stage < 5 && match(x))
+            d.Queues.filter(
+              (x) => !x.paid && !absent3(x) && x.stage < 5 && match(x),
+            )
               .map((x) =>
                 card(
                   E(x.plate),
@@ -1036,9 +1065,9 @@ const views = {
   products: () => catalog("Products"),
   bookings: () =>
     card(
-      "Jadwal reservasi",
+      "Arsip baca saja · hubungi pemilik mobil",
       table(
-        "Jadwal WIB|Nama|Pelat|Status|Aksi",
+        "Jadwal WIB|Nama|Pelat|Status|Kontak",
         reverse(d.Bookings)
           .filter(match)
           .map((b) => [
@@ -1046,12 +1075,7 @@ const views = {
             E(b.name),
             E(b.plate),
             E(b.status),
-            b.status === "Booking"
-              ? row(
-                  form("checkin", "", "Check-in", { id: b.id }, "queue") +
-                    form("unbook", "", "Batalkan", { id: b.id }),
-                )
-              : "",
+            E(b.phone),
           ]),
       ),
     ),
@@ -1077,7 +1101,7 @@ const views = {
       form(
         "attend",
         "",
-        d.Attendance.some((r) => r.user === u.id && r.day === hari())
+        d.Attendance.some((r) => r.user === u.id && r.day === localDay3())
           ? "Absen pulang"
           : "Absen masuk",
       ) +

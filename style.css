@@ -854,3 +854,94 @@ dialog:has(#checkout) {
 #checkout h3 {
   margin-top: 12px;
 }
+.hero {
+  background-image: var(--hero);
+}
+.hero:before {
+  background: linear-gradient(
+    120deg,
+    var(--l),
+    color-mix(in srgb, var(--l), #82c900 24%)
+  );
+}
+.hero p {
+  max-width: 31vw;
+}
+.how {
+  background-image: var(--process);
+}
+.availability {
+  padding: 1.2rem 5%;
+  color: white;
+  background: var(--n);
+  line-height: 1.8;
+}
+.availability a {
+  color: var(--l);
+  margin-left: 1em;
+  font-weight: 800;
+}
+.parameters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 0 1rem;
+}
+.dev,
+code,
+.login {
+  overflow-wrap: anywhere;
+}
+.credit {
+  font-size: 12px;
+  text-align: center;
+  padding: 12px;
+  color: var(--n);
+  background: var(--l);
+  font-weight: bold;
+}
+.credit a {
+  color: inherit;
+}
+.dev input,
+.dev textarea,
+.dev select {
+  min-width: 0;
+  max-width: 100%;
+}
+.dev button {
+  min-height: 44px;
+}
+dialog:has(iframe) {
+  width: 96vw;
+  max-width: 1440px;
+}
+dialog pre:not(.ticket) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .hero {
+    background-image: var(--mobile);
+  }
+  .hero p {
+    max-width: 48vw;
+  }
+  .hero .navy {
+    font-size: 3vw;
+  }
+  .dev {
+    padding: 14px;
+  }
+}
+#msg {
+  pointer-events: none;
+}
+.availability small {
+  color: #e1e8ec;
+}
+header nav svg {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: middle;
+  margin-right: 0.25em;
+}

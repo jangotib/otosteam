@@ -1,8 +1,31 @@
-function render() {
+function renderPage() {
   if (!d) return;
   let [path, id] = location.hash.slice(1).split("/");
   page = path || "home";
+  if (
+    u.role === "Developer" &&
+    !["home", "how", "contact", "services", "tv"].includes(page)
+  ) {
+    app.innerHTML = developer3();
+    icons();
+    return;
+  }
+  if (
+    d.maintenance &&
+    u.role !== "Developer" &&
+    !["developer", "darurat"].includes(page)
+  ) {
+    app.innerHTML = card(
+      "Sedang dalam pemeliharaan",
+      "Silakan kembali beberapa saat lagi.",
+    );
+    return;
+  }
   if (page === "tv") {
+    if (!d.flags.tv) {
+      app.innerHTML = card("Layar TV nonaktif", "");
+      return;
+    }
     app.innerHTML =
       "<div class=tv>" +
       logo +
@@ -17,7 +40,15 @@ function render() {
             s +
             "</h2>" +
             d.Queues.filter((x) => x.stage === i)
-              .map((x) => "<b>" + E(x.number) + "</b>")
+              .map(
+                (x) =>
+                  "<b>" +
+                  E(x.number) +
+                  " " +
+                  E(state3(x)) +
+                  (x.bay ? " · " + x.bay : "") +
+                  "</b>",
+              )
               .join("") +
             "</div>",
         )
@@ -51,54 +82,63 @@ function render() {
       (page === "book" ? booking(decodeURIComponent(id || "")) : tracking()) +
       "</div>";
     slots();
-  } else if (!u.role || page === "login" || page === "darurat") {
+  } else if (
+    !u.role ||
+    page === "login" ||
+    page === "darurat" ||
+    page === "developer"
+  ) {
     app.innerHTML =
       utama() +
       '<div class="wrap login">' +
       card(
-        "Masuk staf",
+        page === "developer" ? "Masuk Developer" : "Masuk staf",
         u.role
           ? link("Buka ruang kerja", "dash", "lime") +
               btn("Keluar", "run('logout')")
-          : demo
-            ? "<p class=hint>Demo lokal. Gunakan data contoh saja.</p>" +
-              db.Users.filter((x) => x.active)
-                .map(
-                  (x) =>
-                    "<p>" +
-                    btn(
-                      E(x.role) + " · " + E(x.name),
-                      `run('login',{credential:${JSON.stringify(x.id)}})`,
-                      "navy",
-                    ) +
-                    "</p>",
-                )
-                .join("")
-            : page === "darurat"
-              ? "<h2>Akses darurat Owner</h2><p>Gunakan sandi sekali pakai dari editor Apps Script. Sesi berlaku 30 menit.</p>" +
-                form(
-                  "emergencyLogin",
-                  field(
-                    "username",
-                    "Pengguna darurat",
-                    "",
-                    "text",
-                    "required autocomplete=off",
-                  ) +
+          : demo && page === "developer"
+            ? btn("Developer · Demo", "run('login',{developer:true})", "lime")
+            : demo
+              ? "<p class=hint>Demo lokal. Gunakan data contoh saja.</p>" +
+                db.Users.filter((x) => x.active)
+                  .map(
+                    (x) =>
+                      "<p>" +
+                      btn(
+                        E(x.role) + " · " + E(x.name),
+                        `run('login',{credential:${JSON.stringify(x.id)}})`,
+                        "navy",
+                      ) +
+                      "</p>",
+                  )
+                  .join("")
+              : page === "darurat"
+                ? "<h2>Akses darurat Developer</h2><p>Gunakan sandi sekali pakai dari editor Apps Script. Sesi berlaku 30 menit.</p>" +
+                  form(
+                    "emergencyLogin",
                     field(
-                      "password",
-                      "Password darurat",
+                      "username",
+                      "Pengguna darurat",
                       "",
-                      "password",
+                      "text",
                       "required autocomplete=off",
-                    ),
-                  "Masuk darurat",
-                ) +
-                "<p>" +
-                link("Kembali ke login Google", "login") +
-                "</p>"
-              : "<div id=googleLogin>Memuat login Google…</div><hr>" +
-                link("Akses darurat Owner", "darurat", "navy"),
+                    ) +
+                      field(
+                        "password",
+                        "Password darurat",
+                        "",
+                        "password",
+                        "required autocomplete=off",
+                      ),
+                    "Masuk darurat",
+                  ) +
+                  "<p>" +
+                  link("Kembali ke login Google", "developer") +
+                  "</p>"
+                : "<div id=googleLogin>Memuat login Google…</div><hr>" +
+                  (page === "developer"
+                    ? link("Akses darurat Developer", "darurat", "navy")
+                    : ""),
       ) +
       "</div>";
     if (!u.role && !demo && page !== "darurat") {
@@ -140,6 +180,7 @@ async function refresh(force = false) {
       key: ["#track", "#member"].includes(location.hash) ? key : "",
     });
     if (n !== seqUI || busy || (!force && dlg.open)) return;
+    if (!force && document.querySelector("form:focus-within")) return;
     apply(r);
     if (force || !$("bodyPage") || page === "tv") render();
     else if (["dash", "queue", "tx", "pos"].includes(page)) {
@@ -181,12 +222,17 @@ window.addEventListener("beforeinstallprompt", (e) => {
 if ("serviceWorker" in navigator && location.protocol !== "file:")
   navigator.serviceWorker.register("./sw.js");
 if (demo) {
-  if (sessionStorage.otoDemo) ({ db, u } = JSON.parse(sessionStorage.otoDemo));
+  if (sessionStorage.otoDemo && sessionStorage.otoDemo.includes("FeatureFlags"))
+    ({ db, u } = JSON.parse(sessionStorage.otoDemo));
   else demoInit();
   apply(demoRun("boot", { key }));
   render();
 } else {
-  if (sessionStorage.otoData) {
+  if (
+    !token &&
+    sessionStorage.otoData &&
+    sessionStorage.otoData.includes("offers")
+  ) {
     let snap = JSON.parse(sessionStorage.otoData);
     if (
       !snap.user.role ||
@@ -201,7 +247,7 @@ if (demo) {
 setInterval(() => {
   if (
     !demo &&
-    (["queue", "dash", "tv", "tx", "pos"].includes(page) ||
+    (["queue", "dash", "tv", "tx", "pos", "home"].includes(page) ||
       (page === "track" &&
         key &&
         !document.querySelector("form:focus-within"))) &&

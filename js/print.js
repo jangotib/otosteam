@@ -1,5 +1,5 @@
 let ticket = "";
-function receipt(id) {
+function receipt(id, first = false) {
   let q = qby(id),
     width = Number(localStorage.widthOto || 32);
   let split = (s) =>
@@ -48,9 +48,15 @@ function receipt(id) {
         .join("\n");
     })
     .join("\n");
+  ticket += (first ? "" : "\nCETAK ULANG") + "\nPowered by Kang JO";
   modal(
     "Pratinjau struk",
-    `<label>Kertas<select onchange="localStorage.widthOto=this.value;receipt(activeQ)"><option value=32>58 mm</option><option value=48 ${width === 48 ? "selected" : ""}>80 mm</option></select></label><style>@page{margin:0} @media print{.ticket{font-size:${width === 48 ? 9 : 9.5}pt;width:${width === 48 ? 80 : 58}mm}}</style><pre class=ticket>${E(ticket)}</pre>` +
+    (img3(brand.thermal)
+      ? '<img width="85" style="filter:grayscale(1)" src="' +
+        img3(brand.thermal) +
+        '">'
+      : "") +
+      `<label>Kertas<select onchange="localStorage.widthOto=this.value;receipt(activeQ)"><option value=32>58 mm</option><option value=48 ${width === 48 ? "selected" : ""}>80 mm</option></select></label><style>@page{margin:0} @media print{.ticket{font-size:${width === 48 ? 9 : 9.5}pt;width:${width === 48 ? 80 : 58}mm}}</style><pre class=ticket>${E(ticket)}</pre>` +
       row(
         btn("Cetak / PDF", "print()", "lime") +
           btn("Bluetooth", "ble()") +
