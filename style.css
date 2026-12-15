@@ -870,17 +870,6 @@ dialog:has(#checkout) {
 .how {
   background-image: var(--process);
 }
-.availability {
-  padding: 1.2rem 5%;
-  color: white;
-  background: var(--n);
-  line-height: 1.8;
-}
-.availability a {
-  color: var(--l);
-  margin-left: 1em;
-  font-weight: 800;
-}
 .parameters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
@@ -936,12 +925,41 @@ dialog pre:not(.ticket) {
 #msg {
   pointer-events: none;
 }
-.availability small {
-  color: #e1e8ec;
-}
 header nav svg {
   width: 1.1em;
   height: 1.1em;
   vertical-align: middle;
   margin-right: 0.25em;
 }
+.queueStrip {
+ background:var(--n); color:white; padding:calc(2vw + 24px) 5% 30px;
+ display:flex;align-items:center;justify-content:space-between;gap:20px;
+}
+.queueStrip h2 {margin:0;font-size:clamp(21px,2.1vw,36px);font-weight:900;letter-spacing:-.04em}
+.queueStrip em {color:var(--l)}
+.qNumbers,.qMetric,.queueStrip a,.qMetric span {display:flex;align-items:center;justify-content:center}
+.qMetric {gap:16px;padding:0 3vw;font-weight:700;font-size:clamp(14px,1.1vw,20px);line-height:1.45}
+.qMetric+.qMetric {border-left:1px solid #ffffff45}
+.qMetric span {background:#ffffff10;color:var(--l);border-radius:18px;width:64px;height:64px}
+.qMetric svg {width:38px;height:38px;stroke-width:1.8}
+.qMetric strong {font-size:clamp(38px,3.4vw,60px);color:var(--l);line-height:1.1;letter-spacing:-.04em}
+.queueStrip a {background:var(--l);color:var(--n);padding:14px 22px;gap:10px;border-radius:40px;font-weight:800}
+.queueStrip a:hover {background:white}
+.queueStrip a svg {width:20px;height:20px}
+@media(max-width:980px){
+ .queueStrip {flex-direction:column;padding:32px 12px 24px}
+ .qNumbers {width:100%;max-width:520px}
+ .qMetric {width:50%;padding:0 4px;gap:9px}
+}
+@media(max-width:480px){
+ .qMetric {flex-direction:column;text-align:center;gap:6px}
+ .qMetric span {width:48px;height:48px;border-radius:14px}
+ .qMetric svg {width:31px;height:31px}
+ .queueStrip a{width:90%;max-width:320px}
+}
+.queueStrip {flex-direction:column;gap:24px}
+.qActions {display:flex;gap:12px;justify-content:center;width:min(100%,560px)}
+.queueStrip .qActions a {flex:1;max-width:none;width:100%;padding:14px 10px;border:2px solid var(--l)}
+.queueStrip .qActions a:last-child {background:transparent;color:var(--l)}
+.queueStrip .qActions a:last-child:hover {background:var(--l);color:var(--n)}
+@media(max-width:560px){.qActions{flex-direction:column;width:min(94%,380px)}}

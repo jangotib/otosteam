@@ -380,7 +380,7 @@ function landing() {
       ? ids.map((id) => find("Services", id)).filter((x) => x?.active)
       : d.Services.filter((s) => s.active);
   return `<div class=landing>${utama()}<div class=hero role=region aria-label="${E(brand.alt)}"><h1>${h[0]}<br>${h[1]}<br><span style="color:white">${h[2]}<br>${h[3]}</span></h1><p>${E(brand.description)}</p><div class=brush>${link(E(brand.cta) + " " + ic("arrow-right"), "book", "navy")}</div></div>
- <div class=availability>${live3(list[0]?.id)} ${link("Lacak tiket →", "track")}</div>
+ ${live3()}
  <div class=services><div class=row><h2 class="race brush">Layanan<br>Terbaik<br>Kami</h2><p>Perawatan profesional<br>untuk kendaraan yang<br>bersih dan nyaman.</p></div>${packs(list.slice(0, 3))}</div>
  <div class=how id=how><section><h2 class="race brush">Cara Kerjanya</h2><div class=row>${brand.steps
    .split("|")
@@ -401,7 +401,7 @@ function landing() {
        '">',
    )
    .join("")}
- <header id=contact>${logo}<div>${link("Lacak tiket", "track")} · ${d.flags.member ? link("Member", "member") + " · " : ""}${link("Masuk staf", "login")}</div><div>${E(c.address)}<br>${E(c.phone)} · ${c.open}.00–${c.close}.00 ${zone3()}<br>${E(brand.footer)} ${brand.map ? '<a href="' + E(brand.map) + '">Peta</a>' : ""} ${brand.social ? '<a href="' + E(brand.social) + '">Media sosial</a>' : ""}</div>${inst ? btn("Pasang aplikasi", "inst.prompt()", "lime") : ""}</header></div>`;
+ <header id=contact>${logo}<div>${link("Cek Antrean Saya", "track")} · ${d.flags.member ? link("Member", "member") + " · " : ""}${link("Masuk staf", "login")}</div><div>${E(c.address)}<br>${E(c.phone)} · ${c.open}.00–${c.close}.00 ${zone3()}<br>${E(brand.footer)} ${brand.map ? '<a href="' + E(brand.map) + '">Peta</a>' : ""} ${brand.social ? '<a href="' + E(brand.social) + '">Media sosial</a>' : ""}</div>${inst ? btn("Pasang aplikasi", "inst.prompt()", "lime") : ""}</header></div>`;
 }
 function fields(sid) {
   return (
@@ -426,9 +426,9 @@ function fields(sid) {
 }
 function booking(sid) {
   if (!d.flags.online)
-    return card("Antrean online tidak aktif", link("Lacak tiket", "track"));
+    return card("Antrean online tidak aktif", link("Cek Antrean Saya", "track"));
   return card(
-    "Antrean hari ini",
+    "Ambil nomor antrean",
     form(
       "book",
       fields(sid) +
@@ -450,9 +450,11 @@ function slots() {
   if (!f) return;
   let s = find("Services", f.elements.service.value);
   $("slots").innerHTML = s
-    ? "<h2>" + rp(harga(d, s, f.elements.type.value)) + "</h2>" + live3(s.id)
+    ? "<h2>" + rp(harga(d, s, f.elements.type.value)) + "</h2>"
     : "Layanan tidak tersedia";
-  f.querySelector(".lime").disabled = !s || !!d.offers[s.id]?.reason;
+  const blocked = !s || !!d.offers[s.id]?.reason;
+  f.querySelectorAll("button").forEach(b=>b.disabled=blocked);
+  if(blocked && s) $("slots").insertAdjacentHTML("beforeend","<p role=status>Pendaftaran untuk paket ini sedang ditutup.</p>");
 }
 document.addEventListener("change", (e) => {
   if (["date", "type", "service"].includes(e.target.name)) slots();
@@ -463,7 +465,7 @@ function tracking() {
     m = d.member;
   return (
     card(
-      "Lacak tiket atau cek poin",
+      "Cek Antrean Saya atau cek poin",
       form("track", field("key", "Kode pribadi", key), "Periksa"),
     ) +
     (q

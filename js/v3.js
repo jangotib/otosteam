@@ -101,22 +101,18 @@ async function loadImages3() {
   }
   if (!document.querySelector("form:focus-within") && !dlg.open) render();
 }
-function live3(id) {
-  let o = d.offers[id],
-    count = (i) => d.Queues.filter((x) => x.stage === i).length;
-  return (
-    "<strong>" +
-    count(0) +
-    " menunggu · " +
-    count(1) +
-    " dicuci · " +
-    c.bays +
-    " tempat</strong><br>" +
-    E(o?.reason || span3(o?.range)) +
-    "<br><small>Jam layanan dapat berubah mengikuti kondisi antrean · " +
-    clock3(updated || Date.now()) +
-    "</small> "
-  );
+function live3() {
+  const count = stage => d.Queues.filter(q => q.stage === stage).length;
+  const metric = (stage, icon, text) =>
+    `<div class="qMetric"><span aria-hidden="true">${ic(icon)}</span><div><strong>${count(stage)}</strong> mobil<div>${text}</div></div></div>`;
+  return `<section class="queueStrip" aria-label="Antrean saat ini">
+    <h2>Antrean <em>saat ini</em></h2>
+    <div class="qNumbers" aria-live="polite">
+      ${metric(0,"car-front","Menunggu")}
+      ${metric(1,"droplets","Sedang dicuci")}
+    </div>
+    <div class="qActions">${link(ic("ticket")+" Ambil Nomor Antrean","book")}${link(ic("search")+" Cek Antrean Saya","track")}</div>
+  </section>`;
 }
 async function sendPin3(f) {
   if (demo) return toast("Kode demo 123456");
