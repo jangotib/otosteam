@@ -26,34 +26,17 @@ function renderPage() {
       app.innerHTML = card("Layar TV nonaktif", "");
       return;
     }
-    app.innerHTML =
-      "<div class=tv>" +
-      logo +
-      "<h2>Antrean • " +
-      dt(updated) +
-      "</h2><div class=board>" +
-      statuses
-        .slice(0, 4)
-        .map(
-          (s, i) =>
-            "<div><h2>" +
-            s +
-            "</h2>" +
-            d.Queues.filter((x) => x.stage === i)
-              .map(
-                (x) =>
-                  "<b>" +
-                  E(x.number) +
-                  " " +
-                  E(state3(x)) +
-                  (x.bay ? " · " + x.bay : "") +
-                  "</b>",
-              )
-              .join("") +
-            "</div>",
-        )
-        .join("") +
-      "</div>";
+    const groups = ["Antrean","Pencucian","Pengeringan & QC","Selesai"];
+    const symbols = ["car-front","droplets","clipboard-check","circle-check"];
+    app.innerHTML = `<div class="tvPanel"><div class="tvTop">${logo}<time>${E(dt(updated))}</time></div>
+    <div class="tvLanes">${groups.map((title,i)=>{
+      const rows=d.Queues.filter(q=>q.stage===i);
+      return `<section><h2>${ic(symbols[i])}${title}<span>${rows.length}</span></h2>
+       ${rows.map(q=>{
+         const serial=String(q.plate||"").toUpperCase().replace(/\s/g,"").replace(/^([A-Z]+)([0-9]+)([A-Z]*)$/, "$1 $2 $3").trim()||q.number;
+         return '<div class="tvPlate '+(serial?.length>10?'long':'')+'">'+E(serial||"—")+'</div>';
+       }).join("")||'<div class="tvEmpty">—</div>'}</section>`;
+    }).join("")}</div></div>`;
     icons();
     return;
   }
