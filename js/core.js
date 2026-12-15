@@ -114,8 +114,7 @@ function jalan(d, u, a, p, id, now = Date.now()) {
   let flags = d.FeatureFlags[0];
   if (["member"].includes(a) || (a === "pay" && +p.points))
     cek(flags.member, "Member nonaktif");
-  if (["campaign", "message"].includes(a))
-    cek(flags.marketing, "Kampanye nonaktif");
+  if (["campaign"].includes(a)) cek(flags.marketing, "Kampanye nonaktif");
   if (a === "book")
     cek(flags.online && !u.role, "Gunakan tiket online sebagai pelanggan");
   if (
@@ -274,47 +273,21 @@ function jalan(d, u, a, p, id, now = Date.now()) {
         serviceId: s.id,
       });
       add("WorkOrders", { q: q.id, service: s.id });
-      if (online) notify("Tiket", m, { nomor: q.number, kode: id }, id);
+      if (online) {
+        q.early = wait3(d).indexOf(q) <= 3;
+        issue31(d, q, "Tiket", now);
+      }
       out.code = id;
     }
-  } else if (["call", "skip", "arrive", "onway"].includes(a)) {
+  } else if (a === "arrive") {
+    izin(kas);
     let q = get("Queues");
-    cek(q.stage === 0, "Tiket tidak lagi menunggu");
-    if (a === "onway") {
-      cek(p.key === q.id && !q.onway && absent3(q));
-      q.onway = now;
-    } else {
-      izin(kas);
-      if (a === "arrive") {
-        cek(absent3(q), "Sudah hadir");
-        q.arrived = now;
-        q.estimate = eta3(d, now).est[q.id];
-      } else {
-        if (a === "skip") {
-          cek(q.called && absent3(q) && !q.skipped, "Panggil dahulu");
-          q.skipped = now;
-        } else {
-          cek(wait3(d)[0]?.id === q.id || q.called, "Panggil sesuai urutan");
-          if (!q.called) {
-            q.called = now;
-            q.deadline = now + cfg3(d).grace * 60000;
-          }
-        }
-        let event = a === "call" ? "Panggil" : "Lewati";
-        if (!d.AntrianNotif.some((j) => j.ref === q.id && j.event === event))
-          notify(
-            event,
-            get("Customers", q.customer),
-            { nomor: q.number },
-            q.id,
-          );
-      }
-    }
-  } else if (a === "dry") {
-    let q = get("Queues");
-    izin(kas || (staff && q.team.includes(u.id)));
-    cek(q.stage === 2 && q.drying && !q.checked);
-    q.checked = now;
+    cek(
+      q.stage === 0 && absent3(q),
+      "Tiket sudah hadir atau melewati batas toleransi",
+    );
+    q.arrived = now;
+    q.estimate = eta3(d, now).est[q.id];
   } else if (a === "rate") {
     let q = get("Queues");
     cek(q.stage === 4 && !d.Ratings.some((r) => r.q === q.id));
@@ -329,10 +302,7 @@ function jalan(d, u, a, p, id, now = Date.now()) {
     izin(kas || (staff && q.team.includes(u.id) && [0, 1].includes(q.stage)));
     if (q.stage === 0) {
       cek(!absent3(q), "Konfirmasi kehadiran dahulu");
-      cek(
-        wait3(d)[0]?.id === q.id,
-        "Layani nomor paling awal atau lewati sementara",
-      );
+      cek(ready31(d)[0]?.id === q.id, "Layani mobil hadir paling awal");
       cek(
         d.Queues.filter(
           (v) => v.stage === 1 || (v.stage === 2 && !cfg3(d).separate),
@@ -370,7 +340,9 @@ function jalan(d, u, a, p, id, now = Date.now()) {
           q.team.every(
             (e) =>
               get("Users", e).active &&
-              !d.Queues.some((x) => x.stage === 1 && x.team.includes(e)),
+              !d.Queues.some(
+                (x) => [1, 2].includes(x.stage) && x.team.includes(e),
+              ),
           ),
         "Operator atau tempat tidak tersedia",
       );
@@ -381,10 +353,9 @@ function jalan(d, u, a, p, id, now = Date.now()) {
     }
     if (q.stage === 1) {
       q.drying = now;
-      q.checked = 0;
+      q.checked = now;
     }
     if (q.stage === 2) {
-      cek(!q.drying || q.checked, "Selesaikan pengeringan");
       cek(p.fail || (p.clean && p.dry && p.inside), "Lengkapi pemeriksaan");
       add("Inspections", {
         q: q.id,
@@ -407,12 +378,16 @@ function jalan(d, u, a, p, id, now = Date.now()) {
         q.started = now;
         return out;
       }
-      notify("Selesai", get("Customers", q.customer), { plat: q.plate }, q.id);
+      if (!q.paid) issue31(d, q, "Selesai", now);
       q.finished = now;
     }
     if (q.stage === 3) cek(q.paid, "Belum lunas");
     q.stage++;
     selesai(q);
+    if (q.stage === 3 && q.paid) {
+      q.stage = 4;
+      q.handed = now;
+    }
   } else if (a === "open") {
     izin(kas);
     cek(!shift, "Shift sudah aktif");
@@ -449,7 +424,7 @@ function jalan(d, u, a, p, id, now = Date.now()) {
     izin(kas);
     cek(shift, "Buka shift dahulu");
     let q = get("Queues");
-    cek(q.stage < 4 && !q.paid, "Sudah lunas atau batal");
+    cek(q.stage === 3 && !q.paid, "Pembayaran hanya setelah lulus QC");
     cek(!absent3(q), "Konfirmasi kehadiran dahulu");
     if (!q.invoice) {
       let items = [{ name: q.service, qty: 1, price: q.amount }];
@@ -519,12 +494,9 @@ function jalan(d, u, a, p, id, now = Date.now()) {
     if (q.paid) {
       q.paidAt = now;
       selesai(q);
-      notify(
-        "Struk",
-        get("Customers", q.customer),
-        { kode: q.invoice, total: q.total },
-        q.id,
-      );
+      issue31(d, q, "Struk", now);
+      q.stage = 4;
+      q.handed = now;
     }
   } else if (a === "request") {
     izin(kas);
@@ -684,8 +656,23 @@ function jalan(d, u, a, p, id, now = Date.now()) {
         x.price = angka(p[t.id] || r.price, 1);
       }
     }
+  } else if (a === "retry31") {
+    izin(kas);
+    let j = get("AntrianNotif");
+    cek(j.status === "Gagal" && j.event !== "Promo" && j.event !== "OTP");
+    j.status = "Antri";
+    j.due = now;
+  } else if (a === "channels") {
+    izin(own || u.role === "Developer");
+    c.wa = !!p.wa;
+    c.mail = !!p.mail;
+    cek(!p.web || /^https:\/\/[^\s]+$/.test(p.web));
+    c.web = p.web || "";
   } else if (a === "message") {
-    izin(admin);
+    izin(own || u.role === "Developer");
+    if (p.id === "OTP")
+      cek(p.wa && p.body.includes("{otp}"), "OTP wajib aktif dan memuat {otp}");
+    if (p.id === "Tiket") cek(p.body.includes("{nomor}"), "Gunakan {nomor}");
     Object.assign(get("WhatsAppTemplates"), {
       body: teks(p.body, 1000),
       wa: !!p.wa,
@@ -715,20 +702,11 @@ function jalan(d, u, a, p, id, now = Date.now()) {
       (x) => x.ref === p.id && x.status === "Antri",
     ).forEach((x) => (x.status = "Batal"));
   } else cek(false, "Aksi tidak tersedia");
-  wait3(d).forEach((q, i) => {
-    let event = i === 3 ? "Tiga" : i === 1 ? "Satu" : "";
-    if (
-      event &&
-      q.online &&
-      !q.called &&
-      !d.AntrianNotif.some((j) => j.ref === q.id && j.event === event)
-    )
-      notify(event, get("Customers", q.customer), { nomor: q.number }, q.id);
-  });
+  expire3(d, now);
   return out;
 }
 function layar(d, u, key, now = Date.now()) {
-  expire3(d, now);
+  expire3(d, now, true);
   let plan = eta3(d, now),
     i = d.Installation[0],
     flags = d.FeatureFlags[0],
@@ -782,6 +760,7 @@ function layar(d, u, key, now = Date.now()) {
     return {
       ...pub,
       Settings: [cfg3(d)],
+      WhatsAppTemplates: d.WhatsAppTemplates,
       install: i,
       draft: d.LandingPage[0]?.value,
       history: d.BrandingHistory.slice(-10),
@@ -940,10 +919,11 @@ function defaults3() {
     qc: 5,
     buffer: 10,
     grace: 10,
+    travel: 15,
     maxOnline: 5,
     maxWait: 15,
     offset: 7,
-    separate: true,
+    separate: false,
     manualMin: 0,
     manualMax: 0,
     manualUntil: 0,
@@ -1015,10 +995,11 @@ function init3(d) {
     Lewati: "{nomor} dilewati sementara. Segera konfirmasi kehadiran.",
   }))
     d.WhatsAppTemplates.push({ id, body, wa: true, mail: true });
+  init31(d);
   return d;
 }
 function cfg3(d) {
-  return { ...defaults3(), ...d.Settings[0] };
+  return { ...defaults3(), ...d.Settings[0], separate: false };
 }
 function day3(c, t) {
   return new Date(t + c.offset * 3600000).toISOString().slice(0, 10);
@@ -1026,16 +1007,141 @@ function day3(c, t) {
 function absent3(q) {
   return q.online && !q.arrived;
 }
-function expire3(d, t) {
+function templates31() {
+  return {
+    OTP: "{toko} • Kode OTP Anda {otp}. Berlaku 5 menit. Jangan bagikan kepada siapa pun.",
+    Tiket:
+      "{toko} • Halo {nama}, pendaftaran berhasil. Nomor antrean {nomor} • {plat} • {paket} • {tanggal}. Konfirmasi kehadiran kepada kasir.",
+    Tiga: "{toko} • Tersisa {sisa} mobil sebelum {nomor} ({plat}). Segera datang dan konfirmasi ke kasir.",
+    Lewati:
+      "{toko} • {nomor} ({plat}) dilewati sementara. Kami tunggu {menit} menit. Konfirmasi sebelum {batas}.",
+    Hangus:
+      "{toko} • Antrean {nomor} ({plat}) hangus. Silakan ambil nomor baru. {link}",
+    Selesai:
+      "{toko} • {plat} sudah selesai dicuci dan lulus QC. Silakan ke kasir untuk pembayaran dan pengambilan.",
+    Struk:
+      "{toko} • BUKTI PEMBAYARAN\n{kode} • {tanggal}\n{nama} • {plat}\nKasir {kasir}\n{item}\nPotongan {diskon}\nTotal {total} • {bayar}\nLUNAS • Terima kasih",
+  };
+}
+function init31(d) {
+  let c = d.Settings[0];
+  if (c.queue31) return;
+  c.queue31 = true;
+  c.travel = 15;
+  c.separate = false;
+  for (let [id, body] of Object.entries(templates31())) {
+    let r = d.WhatsAppTemplates.find((x) => x.id === id);
+    if (!r) d.WhatsAppTemplates.push((r = { id, wa: true, mail: false }));
+    else r.previous = r.body;
+    r.body = body;
+  }
+  for (let j of d.AntrianNotif)
+    if (["Panggil", "Satu"].includes(j.event) && j.status === "Antri")
+      j.status = "Batal";
+}
+function issue31(d, q, event, t, extra = {}) {
+  let c = cfg3(d),
+    tpl = d.WhatsAppTemplates.find((x) => x.id === event),
+    m = d.Customers.find((x) => x.id === q.customer);
+  if (!tpl || !m) return;
+  const local = (n) => new Date(n + c.offset * 3600000).toISOString(),
+    rp = (v) => "Rp" + Number(v).toLocaleString("id-ID");
+  let v = {
+    toko: c.name,
+    nama: m.name,
+    nomor: q.number,
+    plat: q.plate,
+    paket: q.service,
+    tanggal: local(t).slice(0, 16).replace("T", " "),
+    link: c.web || "",
+    menit: c.grace,
+    batas: q.deadline
+      ? local(q.deadline).slice(11, 16) +
+        " " +
+        ["WIB", "WITA", "WIT"][c.offset - 7]
+      : "",
+    kode: q.invoice,
+    kasir: q.cashier,
+    total: rp(q.total ?? q.amount),
+    ...extra,
+  };
+  if (event === "Struk") {
+    v.item = d.TransactionItems.filter((x) => x.q === q.id)
+      .map((x) => x.qty + " × " + x.name + " " + rp(x.qty * x.price))
+      .join("\n");
+    v.diskon = rp(q.discount + q.redeem);
+    v.bayar = d.Payments.filter((x) => x.q === q.id)
+      .map((x) => x.method + " " + rp(x.amount))
+      .join(", ");
+  }
+  let body = tpl.body.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+  if (event === "Tiket" && q.early)
+    body += "\nGiliran Anda sudah dekat. Segera menuju lokasi.";
+  if (event === "Struk") body += "\nPowered by Kang JO";
+  for (let channel of ["wa", "mail"]) {
+    let id = q.id + "-" + event + "-" + channel;
+    if (
+      c[channel] &&
+      tpl[channel] &&
+      m[channel === "wa" ? "phone" : "email"] &&
+      !d.AntrianNotif.some(
+        (j) => j.ref === q.id && j.event === event && j.channel === channel,
+      )
+    )
+      d.AntrianNotif.push({
+        id,
+        channel,
+        event,
+        customer: m.id,
+        ref: q.id,
+        status: "Antri",
+        at: t,
+        due: t,
+        body,
+      });
+  }
+}
+function ready31(d) {
+  return wait3(d).filter((q) => !absent3(q));
+}
+function expire3(d, t, readOnly = false) {
+  let c = cfg3(d);
   for (let q of d.Queues)
     if (
       q.stage === 0 &&
       absent3(q) &&
-      ((q.deadline && t >= q.deadline) || q.day !== day3(cfg3(d), t))
+      ((q.deadline && t >= q.deadline) || q.day !== day3(c, t))
     ) {
       q.stage = 6;
       q.expired = t;
+      issue31(d, q, "Hangus", t);
     }
+  if (readOnly) return;
+  let busy = d.Queues.filter((x) => [1, 2].includes(x.stage)),
+    free = d.Users.filter(
+      (x) =>
+        x.active &&
+        x.role === "Operator" &&
+        !busy.some((q) => q.team.includes(x.id)),
+    ).length;
+  let slots = Math.min(c.bays - busy.length, c.crew - busy.length, free);
+  for (let q of wait3(d)) {
+    if (slots <= 0) break;
+    if (!absent3(q)) {
+      slots--;
+      continue;
+    }
+    if (t < q.at + c.travel * 60000) continue;
+    q.skipped = t;
+    q.deadline = t + c.grace * 60000;
+    issue31(d, q, "Lewati", t);
+  }
+  wait3(d).forEach((q, i) => {
+    if (i <= 3 && absent3(q) && !q.early && !q.reminded) {
+      q.reminded = t;
+      issue31(d, q, "Tiga", t, { sisa: i });
+    }
+  });
 }
 function wait3(d) {
   return d.Queues.filter(
@@ -1124,6 +1230,7 @@ function adjust3(c, p, t) {
     "qc",
     "buffer",
     "grace",
+    "travel",
     "maxOnline",
     "maxWait",
     "offset",
@@ -1146,7 +1253,7 @@ function adjust3(c, p, t) {
       c.manualMin <= c.manualMax,
     "Periksa jam, kapasitas dan rentang estimasi",
   );
-  c.separate = !!p.separate;
+  c.separate = false;
   if ("ttl" in p)
     c.manualUntil = +p.ttl ? t + angka(p.ttl, 1, 1440) * 60000 : 0;
 }
@@ -1248,6 +1355,7 @@ function preset3(d) {
     "qc",
     "buffer",
     "grace",
+    "travel",
     "maxOnline",
     "maxWait",
     "separate",
@@ -1389,6 +1497,8 @@ function import3(d, x, id, t, trusted = false) {
       (j) => j.id === m.id && j.id !== "Booking",
     );
     cek(dst && typeof m.wa === "boolean" && typeof m.mail === "boolean");
+    if (m.id === "OTP") cek(m.wa && m.body.includes("{otp}"));
+    if (m.id === "Tiket") cek(m.body.includes("{nomor}"));
     Object.assign(dst, { ...m, body: teks(m.body, 1000) });
   }
   if ("receipt" in x) teks(x.receipt, 3000);

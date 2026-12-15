@@ -71,7 +71,9 @@ function shell() {
   level = ["", "Owner", "Admin", "Kasir", "Operator"].indexOf(u.role);
   let list = menus.filter(
       (x) =>
-        d.flags[x[0]] !== false && x[3] >= level && (level !== 4 || x[3] === 4),
+        (x[0] === "marketing" || d.flags[x[0]] !== false) &&
+        x[3] >= level &&
+        (level !== 4 || x[3] === 4),
     ),
     active = list.find((x) => x[0] === page) || list[0];
   page = active[0];
@@ -186,21 +188,19 @@ function job(id) {
       field("note", "Catatan", "", "text", "") +
       act("Cuci ulang", "redo", id, "danger");
   let step =
-    q.stage < 4 && (cash || q.stage < 2)
+    q.stage < 3 && (cash || q.stage < 2)
       ? form(
           "stage",
           formBody,
           [
             "Mulai cuci",
-            "Mulai pengeringan",
-            "Lulus pemeriksaan",
+            "Mulai pemeriksaan QC",
+            "Lulus QC dan selesai",
             "Serahkan kendaraan",
           ][q.stage],
           { id, stage: q.stage },
         )
       : "";
-  if (q.stage === 2 && q.drying && !q.checked)
-    step = form("dry", "", "Lanjut ke pemeriksaan", { id });
   if (q.stage === 0 && cash) step = queueActions3(q) + (absent3(q) ? "" : step);
   modal(
     E(q.plate),
@@ -213,14 +213,14 @@ function job(id) {
       step +
       "<hr>" +
       row(
-        (cash && !absent3(q) && q.stage < 5 && !q.paid
+        (cash && q.stage === 3 && !q.paid
           ? act("Kasir", "pos", id, "navy")
           : "") +
           (cash && q.invoice ? act("Struk", "receipt", id) : "") +
           (cash && q.stage < 5
             ? act("Batal / diskon", "cancelRequest", id)
             : "") +
-          (cash ? act("Kode pribadi", "showKey", q.booking || id) : ""),
+          "",
       ) +
       field(
         "photo",
@@ -680,66 +680,52 @@ function slip(id) {
 
 function marketing() {
   return (
-    "<div class=split>" +
-    card(
-      "Kampanye pelanggan",
-      form(
-        "campaign",
-        num("min", "Minimal kunjungan lunas") +
-          field(
-            "time",
-            "Jadwal lokal (kosong untuk sekarang)",
-            "",
-            "datetime-local",
-            "",
-          ) +
-          area("body", "Pesan", "Halo {nama}, ") +
-          "<p>Hanya pelanggan yang menyetujui promo. Periksa kanal dan isi sebelum mengirim.</p>",
-        "Jadwalkan siaran",
+    (level === 1 ? channels31() : "") +
+    ("<div class=split>" +
+      card(
+        "Kampanye pelanggan",
+        form(
+          "campaign",
+          num("min", "Minimal kunjungan lunas") +
+            field(
+              "time",
+              "Jadwal lokal (kosong untuk sekarang)",
+              "",
+              "datetime-local",
+              "",
+            ) +
+            area("body", "Pesan", "Halo {nama}, ") +
+            "<p>Hanya pelanggan yang menyetujui promo. Periksa kanal dan isi sebelum mengirim.</p>",
+          "Jadwalkan siaran",
+        ) +
+          d.Campaigns.map((x) =>
+            row(
+              dt(x.due) +
+                " · " +
+                x.total +
+                " kontak" +
+                (x.stop
+                  ? "Dihentikan"
+                  : form("stop", "", "Hentikan", { id: x.id })),
+            ),
+          ).join(""),
       ) +
-        d.Campaigns.map((x) =>
-          row(
-            dt(x.due) +
-              " · " +
-              x.total +
-              " kontak" +
-              (x.stop
-                ? "Dihentikan"
-                : form("stop", "", "Hentikan", { id: x.id })),
-          ),
-        ).join(""),
-    ) +
-    card(
-      "Templat kanal",
-      d.WhatsAppTemplates.map(
-        (x) =>
-          "<details><summary>" +
-          x.id +
-          "</summary>" +
-          form(
-            "message",
-            area("body", "Isi", x.body) +
-              tick("wa", "WhatsApp", x.wa) +
-              tick("mail", "Email", x.mail),
-            "Simpan",
-            { id: x.id },
-          ) +
-          "</details>",
-      ).join(""),
-    ) +
-    "</div>" +
-    card(
-      "Riwayat pengiriman",
-      table(
-        "Waktu|Jenis|Kanal|Status",
-        reverse(d.AntrianNotif).map((x) => [
-          dt(x.at),
-          x.event,
-          x.channel,
-          E(x.status),
-        ]),
-      ),
-    )
+      "</div>" +
+      card(
+        "Riwayat pengiriman",
+        table(
+          "Waktu|Jenis|Kanal|Status",
+          reverse(d.AntrianNotif).map((x) => [
+            dt(x.at),
+            x.event,
+            x.channel,
+            E(x.status) +
+              (x.status === "Gagal" && x.event !== "Promo"
+                ? form("retry31", "", "Kirim ulang", { id: x.id })
+                : ""),
+          ]),
+        ),
+      ))
   );
 }
 function setting() {
@@ -769,22 +755,6 @@ function setting() {
         ),
       ) +
       "<div>" +
-      card(
-        "Fonnte",
-        demo
-          ? "Tersedia setelah pemasangan GAS"
-          : form(
-              "secret",
-              tag(fonnte ? "Token terpasang" : "Belum diatur") +
-                field(
-                  "value",
-                  "Token baru",
-                  "",
-                  "password",
-                  'autocomplete="off"',
-                ),
-            ),
-      ) +
       card(
         "Model struk",
         form(
@@ -1027,9 +997,7 @@ const views = {
       "Pilih kendaraan • tagihan terbuka",
       myShift()
         ? "<div class=grid>" +
-            d.Queues.filter(
-              (x) => !x.paid && !absent3(x) && x.stage < 5 && match(x),
-            )
+            d.Queues.filter((x) => !x.paid && x.stage === 3 && match(x))
               .map((x) =>
                 card(
                   E(x.plate),
@@ -1151,3 +1119,100 @@ const views = {
       ),
     ),
 };
+
+function channels31() {
+  return (
+    card(
+      "Konfigurasi WhatsApp & email",
+      form(
+        "channels",
+        tick("wa", "Aktifkan notifikasi WhatsApp", c.wa) +
+          tick("mail", "Aktifkan email", c.mail) +
+          field("web", "Tautan aplikasi untuk pesan hangus", c.web, "url", ""),
+        "Simpan kanal",
+      ) +
+        (demo
+          ? "Mode demo tanpa pengiriman"
+          : tag(fonnte ? "Token terpasang" : "Token belum diatur") +
+            form(
+              "secret",
+              field("value", "Token Fonnte baru", "", "password"),
+              "Simpan token",
+            ) +
+            btn("Cek koneksi", "run('waCheck')") +
+            form(
+              "waTest",
+              field("phone", "Nomor tujuan tes", "", "tel"),
+              "Kirim tes WhatsApp",
+            )),
+    ) +
+    card(
+      "Template dan notifikasi otomatis",
+      "<p>OTP berjalan langsung dan wajib untuk antrean online. Pesan lain memerlukan kanal aktif.</p>" +
+        Object.entries(templates31())
+          .map(([id, body]) => {
+            let x = find("WhatsAppTemplates", id) || { body, wa: true };
+            return (
+              "<details><summary>" +
+              {
+                OTP: "Kode OTP",
+                Tiket: "Nomor antrean",
+                Tiga: "Pengingat 3 mobil",
+                Lewati: "Dilewati sementara",
+                Hangus: "Antrean hangus",
+                Selesai: "Cuci selesai",
+                Struk: "Struk lunas",
+              }[id] +
+              "</summary>" +
+              form(
+                "message",
+                area("body", "Isi pesan", x.body) +
+                  "<p>" +
+                  E(body.match(/\{\w+\}/g).join(" ")) +
+                  "</p>" +
+                  (id === "OTP"
+                    ? "<input type=hidden name=wa value=on>"
+                    : tick("wa", "WhatsApp", x.wa) +
+                      tick("mail", "Email", x.mail)) +
+                  btn(
+                    "Gunakan teks awal",
+                    "this.form.elements.body.value=" + JSON.stringify(body),
+                  ) +
+                  btn("Pratinjau", "previewMsg31(this.form)"),
+                "Simpan",
+                { id },
+              ) +
+              "</details>"
+            );
+          })
+          .join(""),
+    )
+  );
+}
+function previewMsg31(f) {
+  let vars = {
+    toko: c.name,
+    otp: "123456",
+    nomor: "A-005",
+    plat: "B 1234 XY",
+    paket: "Reguler",
+    tanggal: "12/05",
+    nama: "Andi",
+    sisa: 3,
+    menit: c.grace,
+    batas: "10.10",
+    link: c.web,
+    kode: "OT-005",
+    kasir: "Rina",
+    item: "Cuci",
+    diskon: "Rp0",
+    total: "Rp40.000",
+    bayar: "Tunai",
+  };
+  modal(
+    "Contoh pesan",
+    "<pre>" +
+      E(f.elements.body.value.replace(/\{(\w+)\}/g, (_, k) => vars[k] || "")) +
+      "</pre>",
+  );
+}

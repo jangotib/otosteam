@@ -115,7 +115,7 @@ function demoInit() {
       },
       t,
     ).code;
-    if (i < 20)
+    if (i < 19)
       run(
         "stage",
         {
@@ -127,7 +127,7 @@ function demoInit() {
         t,
       );
     if (i < 18) run("stage", { id, stage: 1 }, t);
-    if (i < 17) run("dry", { id }, t);
+
     if (i < 17)
       run("stage", { id, stage: 2, clean: true, dry: true, inside: true }, t);
     if (i < 16) {
@@ -144,7 +144,6 @@ function demoInit() {
         },
         t,
       );
-      run("stage", { id, stage: 3 }, t);
     }
   }
 }
@@ -265,8 +264,8 @@ async function run(a, p = {}, next = "") {
       next = "home";
     }
     if (a === "book") {
-      sessionStorage.otoKey = key = r.code;
-      next = "track";
+      sessionStorage.otoNumber = r.data.job?.number || "";
+      next = "terdaftar";
     }
     if (a === "login" || a === "emergencyLogin")
       next =
@@ -278,9 +277,9 @@ async function run(a, p = {}, next = "") {
     dlg.close();
     if (next) location.hash = next;
     render();
-    toast("Berhasil" + (demo ? " · Demo lokal" : ""));
+    toast(r.info || "Berhasil" + (demo ? " · Demo lokal" : ""));
     if (a === "pay") receipt(p.id, true);
-    if (["arrive", "call", "skip", "dry"].includes(a)) job(p.id);
+    if (["arrive"].includes(a)) job(p.id);
     if (a === "install") {
       step3 = d.install.step;
       render();
@@ -292,6 +291,7 @@ async function run(a, p = {}, next = "") {
   } finally {
     busy = false;
     if (f) f.disabled = false;
+    if (a === "book") slots();
   }
 }
 document.addEventListener("submit", (e) => {
@@ -386,7 +386,7 @@ function landing() {
    .split("|")
    .map(
      (x, i) =>
-       `<div>${tag("0" + (i + 1), 3)} ${ic(["list", "ticket", "car"][i])}<b>${E(x)}</b>${["Cek estimasi hari ini.", "Simpan tiket pribadi.", "Tunjukkan tiket di kasir."][i]}</div>`,
+       `<div>${tag("0" + (i + 1), 3)} ${ic(["list", "ticket", "car"][i])}<b>${E(x)}</b>${["Pilih paket cuci.", "Konfirmasi nomor WhatsApp.", "Sebutkan pelat di kasir."][i]}</div>`,
    )
    .join("")}</div>${link(E(brand.cta) + " →", "book", "lime")}</section></div>
  ${brand.gallery
@@ -401,7 +401,7 @@ function landing() {
        '">',
    )
    .join("")}
- <header id=contact>${logo}<div>${link("Cek Antrean Saya", "track")} · ${d.flags.member ? link("Member", "member") + " · " : ""}${link("Masuk staf", "login")}</div><div>${E(c.address)}<br>${E(c.phone)} · ${c.open}.00–${c.close}.00 ${zone3()}<br>${E(brand.footer)} ${brand.map ? '<a href="' + E(brand.map) + '">Peta</a>' : ""} ${brand.social ? '<a href="' + E(brand.social) + '">Media sosial</a>' : ""}</div>${inst ? btn("Pasang aplikasi", "inst.prompt()", "lime") : ""}</header></div>`;
+ <header id=contact>${logo}<div>${d.flags.member ? link("Member", "member") + " · " : ""}${link("Masuk staf", "login")}</div><div>${E(c.address)}<br>${E(c.phone)} · ${c.open}.00–${c.close}.00 ${zone3()}<br>${E(brand.footer)} ${brand.map ? '<a href="' + E(brand.map) + '">Peta</a>' : ""} ${brand.social ? '<a href="' + E(brand.social) + '">Media sosial</a>' : ""}</div>${inst ? btn("Pasang aplikasi", "inst.prompt()", "lime") : ""}</header></div>`;
 }
 function fields(sid) {
   return (
@@ -426,13 +426,13 @@ function fields(sid) {
 }
 function booking(sid) {
   if (!d.flags.online)
-    return card("Antrean online tidak aktif", link("Cek Antrean Saya", "track"));
+    return card("Antrean online tidak aktif", link("Beranda", "home"));
   return card(
     "Ambil nomor antrean",
     form(
       "book",
       fields(sid) +
-        "<div id=slots></div>" +
+        "<div id=slots></div><p id=otpInfo role=status></p>" +
         btn("Kirim OTP WhatsApp", "sendPin3(this.form)") +
         field(
           "otp",
@@ -442,7 +442,7 @@ function booking(sid) {
           'required pattern="[0-9]{6}" inputmode=numeric',
         ),
       "Ambil nomor antrean",
-    ) + link("Sudah punya tiket?", "track"),
+    ),
   );
 }
 function slots() {
@@ -452,10 +452,54 @@ function slots() {
   $("slots").innerHTML = s
     ? "<h2>" + rp(harga(d, s, f.elements.type.value)) + "</h2>"
     : "Layanan tidak tersedia";
-  const blocked = !s || !!d.offers[s.id]?.reason;
-  f.querySelectorAll("button").forEach(b=>b.disabled=blocked);
-  if(blocked && s) $("slots").insertAdjacentHTML("beforeend","<p role=status>Pendaftaran untuk paket ini sedang ditutup.</p>");
+  const offer = s && d.offers?.[s.id];
+  let reason = offer ? offer.reason : "Layanan tidak tersedia";
+  if (reason === "Di luar jam buka")
+    reason += " (" + c.open + ".00–" + c.close + ".00 " + zone3() + ")";
+  if (reason === "Perkiraan selesai melewati jam tutup")
+    reason =
+      "Paket ini tidak bisa selesai sebelum tutup. Coba paket yang lebih singkat.";
+  if (reason === "Tempat cuci tutup")
+    reason = "Layanan sementara tidak tersedia.";
+  const locked = !!reason || !!f.dataset.sending || busy;
+  f.querySelector(".lime").disabled = locked;
+  f.querySelector("button[type=button]:not(#recheck)").disabled = locked;
+  if (reason)
+    $("slots").insertAdjacentHTML(
+      "beforeend",
+      "<p role=status>" +
+        E(reason) +
+        '</p><button id=recheck type=button onclick="checkOffer(this.form,true)">Periksa kembali</button>',
+    );
 }
+async function checkOffer(form, manual = false) {
+  if (!form || busy || form.dataset.sending || form.dataset.checking) return;
+  form.dataset.checking = "1";
+  if (manual) toast("Memeriksa pendaftaran…");
+  try {
+    const r = await request("boot", { key: "availability-check" });
+    if (!form.isConnected || busy || form.dataset.sending) return;
+    d.offers = r.data.offers;
+    c = r.data.Settings[0];
+    slots();
+    if (manual)
+      toast(
+        form.querySelector("#recheck")
+          ? "Pendaftaran belum dibuka"
+          : "Pendaftaran tersedia",
+      );
+  } catch (e) {
+    if (manual) fail(e);
+  } finally {
+    delete form.dataset.checking;
+  }
+}
+setInterval(() => {
+  if (!document.hidden) checkOffer($("slots")?.closest("form"));
+}, 20000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkOffer($("slots")?.closest("form"));
+});
 document.addEventListener("change", (e) => {
   if (["date", "type", "service"].includes(e.target.name)) slots();
 });
@@ -465,26 +509,9 @@ function tracking() {
     m = d.member;
   return (
     card(
-      "Cek Antrean Saya atau cek poin",
+      "Cek poin member",
       form("track", field("key", "Kode pribadi", key), "Periksa"),
     ) +
-    (q
-      ? card(
-          E(q.number),
-          status(q) +
-            E(q.service) +
-            ticket3(q) +
-            (q.stage === 4
-              ? form(
-                  "rate",
-                  sel("score", "Penilaian", [5, 4, 3, 2, 1]) +
-                    area("note", "Ulasan"),
-                  "Kirim ulasan",
-                  { id: q.id, key },
-                )
-              : ""),
-        )
-      : "") +
     (m
       ? card(
           E(m.name),

@@ -27,13 +27,10 @@ const zone3 = () => ["WIB", "WITA", "WIT"][(c.offset || 7) - 7],
       : "Powered by Kang JO") +
     "</div>";
 function state3(q) {
-  if (q.stage === 2 && q.drying && !q.checked) return "Pengeringan";
   if (q.stage !== 0) return statuses[q.stage];
   if (q.skipped && q.arrived) return "Prioritas hadir";
   if (q.skipped) return "Dilewati sementara";
-  if (q.called) return "Dipanggil";
-  if (q.arrived) return "Hadir";
-  return q.onway ? "Menuju lokasi" : "Menunggu";
+  return absent3(q) ? "Belum hadir" : "Hadir";
 }
 function paint3() {
   document.title = brand.name + " · " + brand.slogan;
@@ -102,74 +99,76 @@ async function loadImages3() {
   if (!document.querySelector("form:focus-within") && !dlg.open) render();
 }
 function live3() {
-  const count = stage => d.Queues.filter(q => q.stage === stage).length;
+  const count = (stage) => d.Queues.filter((q) => q.stage === stage && (!q.skipped || q.arrived)).length;
   const metric = (stage, icon, text) =>
     `<div class="qMetric"><span aria-hidden="true">${ic(icon)}</span><div><strong>${count(stage)}</strong> mobil<div>${text}</div></div></div>`;
   return `<section class="queueStrip" aria-label="Antrean saat ini">
     <h2>Antrean <em>saat ini</em></h2>
     <div class="qNumbers" aria-live="polite">
-      ${metric(0,"car-front","Menunggu")}
-      ${metric(1,"droplets","Sedang dicuci")}
+      ${metric(0, "car-front", "Menunggu")}
+      ${metric(1, "droplets", "Sedang dicuci")}
     </div>
-    <div class="qActions">${link(ic("ticket")+" Ambil Nomor Antrean","book")}${link(ic("search")+" Cek Antrean Saya","track")}</div>
+    <div class="qActions">${link(ic("ticket") + " Ambil Nomor Antrean", "book")}</div>
   </section>`;
 }
 async function sendPin3(f) {
-  if (demo) return toast("Kode demo 123456");
+  if (f.dataset.sending) return;
+  const info = $("otpInfo");
   try {
-    await request("otp", {
-      phone: f.elements.phone.value,
-      service: f.elements.service.value,
-    });
-    toast("Periksa WhatsApp Anda");
+    const phone = hp(f.elements.phone.value);
+    f.dataset.sending = "1";
+    slots();
+    info.textContent = "Mengirim kode OTP…";
+    if (!demo)
+      await request("otp", { phone, service: f.elements.service.value });
+    info.textContent = demo
+      ? "Kode demo 123456"
+      : "Permintaan diterima. Periksa WhatsApp dan masukkan kode dalam 5 menit.";
+    f.elements.otp.focus();
   } catch (e) {
-    fail(e);
+    info.textContent = e.message.replace(/^!/, "");
+  } finally {
+    delete f.dataset.sending;
+    slots();
+    if (info.textContent.includes("Antrean ditutup")) checkOffer(f);
   }
 }
-function ticket3(q) {
-  return (
-    "<p>" +
-    (q.stage === 0 ? span3(q.range) : "") +
-    "</p>" +
-    (q.stage === 0 && absent3(q)
-      ? q.deadline
-        ? "Hadir sebelum " + clock3(q.deadline)
-        : q.onway
-          ? "Menuju lokasi"
-          : form("onway", "", "Sedang menuju lokasi", { key, id: q.id })
-      : "") +
-    qr(q.id) +
-    "<p>Simpan kode pribadi ini</p><code>" +
-    E(q.id) +
-    "</code>" +
-    credit3()
-  );
-}
 function queueActions3(q) {
+  if (!absent3(q)) return "";
   return (
-    row(
-      (!q.skipped
-        ? form("call", "", q.called ? "Panggil ulang" : "Panggil", { id: q.id })
-        : "") +
-        (absent3(q)
-          ? form("arrive", "", "Konfirmasi hadir", { id: q.id }) +
-            (q.called && !q.skipped
-              ? form("skip", "", "Lewati sementara", { id: q.id })
-              : "")
-          : ""),
-    ) + (q.deadline && absent3(q) ? "Batas hadir " + clock3(q.deadline) : "")
+    (q.skipped
+      ? "<p>Batas hadir " +
+        clock3(q.deadline) +
+        " " +
+        zone3() +
+        ' · <strong data-until="' +
+        q.deadline +
+        '"></strong></p>'
+      : "") + form("arrive", "", "Konfirmasi kehadiran", { id: q.id })
   );
 }
+setInterval(
+  () =>
+    document.querySelectorAll("[data-until]").forEach((x) => {
+      let n = Math.max(
+        0,
+        Math.ceil((Number(x.dataset.until) - Date.now()) / 1000),
+      );
+      x.textContent = n
+        ? Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0")
+        : "Waktu habis";
+    }),
+  1000,
+);
 function controls3() {
   if (level === 4) return "";
-  let q = wait3(d)[0];
+  let q = ready31(d)[0];
   return card(
-    "Panggilan berikutnya",
+    "Mobil siap dicuci",
     row(
       (q
         ? act(E(q.number) + " · " + E(q.plate), "job", q.id, "navy")
         : empty()) +
-        btn("Periksa tiket", "scan3()") +
         (level <= 2
           ? c.pause
             ? btn("Buka kembali", "run('pause')")
@@ -182,40 +181,6 @@ function pause3() {
   let reason = prompt("Alasan jeda untuk pelanggan");
   if (reason) run("pause", { reason });
 }
-async function scan3() {
-  modal(
-    "Periksa kehadiran",
-    '<input id=scanKey placeholder="Tempel kode atau pindai QR">' +
-      btn("Cari", "checkKey3(scanKey.value)") +
-      '<video id=cam muted playsinline style="max-width:100%"></video>',
-  );
-  if (!window.BarcodeDetector) return;
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" },
-    });
-    let video = $("cam"),
-      reader = new BarcodeDetector({ formats: ["qr_code"] });
-    video.srcObject = stream;
-    await video.play();
-    while (dlg.open && video.isConnected) {
-      let [code] = await reader.detect(video);
-      if (code) {
-        checkKey3(code.rawValue);
-        break;
-      }
-      await new Promise((ok) => setTimeout(ok, 300));
-    }
-  } catch {
-  } finally {
-    stream?.getTracks().forEach((t) => t.stop());
-  }
-}
-function checkKey3(id) {
-  if (qby(id.trim())) job(id.trim());
-  else fail(Error("Tiket tidak ditemukan"));
-}
 function estimateFields3() {
   return (
     "<div class=parameters>" +
@@ -226,7 +191,8 @@ function estimateFields3() {
       dry: "Pengeringan (mnt)",
       qc: "Pemeriksaan (mnt)",
       buffer: "Tambahan batas atas",
-      grace: "Toleransi hadir",
+      travel: "Waktu perjalanan awal (mnt)",
+      grace: "Toleransi setelah dilewati (mnt)",
       maxOnline: "Maks. online",
       maxWait: "Maks. menunggu",
       manualMin: "Tunggu manual min.",
@@ -245,7 +211,6 @@ function estimateFields3() {
       ],
       c.offset,
     ) +
-    tick("separate", "Pengeringan terpisah", c.separate) +
     "</div>"
   );
 }
@@ -373,6 +338,7 @@ function developer3() {
     media: "Gambar",
     preset: "Ekspor & impor",
     system: "Keamanan",
+    wa: "WhatsApp & email",
   };
   let top =
     "<header>" +
@@ -391,6 +357,7 @@ function developer3() {
         .join(""),
     ) +
     "<hr>";
+  if (tab3 === "wa") return top + channels31() + "</div>";
   if (tab3 === "setup") {
     let content = [
       field("buyer", "Pembeli", i.buyer) +

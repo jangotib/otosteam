@@ -1,7 +1,7 @@
 function renderPage() {
   if (!d) return;
   let [path, id] = location.hash.slice(1).split("/");
-  page = path || "home";
+  page = path === "track" ? "home" : path || "home";
   if (
     u.role === "Developer" &&
     !["home", "how", "contact", "services", "tv"].includes(page)
@@ -26,17 +26,39 @@ function renderPage() {
       app.innerHTML = card("Layar TV nonaktif", "");
       return;
     }
-    const groups = ["Antrean","Pencucian","Pengeringan & QC","Selesai"];
-    const symbols = ["car-front","droplets","clipboard-check","circle-check"];
+    const groups = ["Antrean", "Pencucian", "Pemeriksaan QC", "Selesai"];
+    const symbols = [
+      "car-front",
+      "droplets",
+      "clipboard-check",
+      "circle-check",
+    ];
     app.innerHTML = `<div class="tvPanel"><div class="tvTop">${logo}<time>${E(dt(updated))}</time></div>
-    <div class="tvLanes">${groups.map((title,i)=>{
-      const rows=d.Queues.filter(q=>q.stage===i);
-      return `<section><h2>${ic(symbols[i])}${title}<span>${rows.length}</span></h2>
-       ${rows.map(q=>{
-         const serial=String(q.plate||"").toUpperCase().replace(/\s/g,"").replace(/^([A-Z]+)([0-9]+)([A-Z]*)$/, "$1 $2 $3").trim()||q.number;
-         return '<div class="tvPlate '+(serial?.length>10?'long':'')+'">'+E(serial||"—")+'</div>';
-       }).join("")||'<div class="tvEmpty">—</div>'}</section>`;
-    }).join("")}</div></div>`;
+    <div class="tvLanes">${groups
+      .map((title, i) => {
+        const rows = d.Queues.filter((q) => q.stage === i && !absent3(q));
+        return `<section><h2>${ic(symbols[i])}${title}<span>${rows.length}</span></h2>
+       ${
+         rows
+           .map((q) => {
+             const serial =
+               String(q.plate || "")
+                 .toUpperCase()
+                 .replace(/\s/g, "")
+                 .replace(/^([A-Z]+)([0-9]+)([A-Z]*)$/, "$1 $2 $3")
+                 .trim() || q.number;
+             return (
+               '<div class="tvPlate ' +
+               (serial?.length > 10 ? "long" : "") +
+               '">' +
+               E(serial || "—") +
+               "</div>"
+             );
+           })
+           .join("") || '<div class="tvEmpty">—</div>'
+       }</section>`;
+      })
+      .join("")}</div></div>`;
     icons();
     return;
   }
@@ -58,7 +80,19 @@ function renderPage() {
         )
         .join("") +
       "</div>";
-  } else if (["book", "track", "member"].includes(page)) {
+  } else if (page === "terdaftar") {
+    app.innerHTML =
+      utama() +
+      '<div class="wrap login">' +
+      card(
+        "Pendaftaran berhasil",
+        "<h1>" +
+          E(sessionStorage.otoNumber) +
+          "</h1><p>Simpan nomor ini. Saat tiba, sebutkan pelat mobil kepada kasir untuk konfirmasi kehadiran.</p>" +
+          link("Kembali ke beranda", "home", "lime"),
+      ) +
+      "</div>";
+  } else if (["book", "member"].includes(page)) {
     app.innerHTML =
       utama() +
       '<div class="wrap login">' +
@@ -205,7 +239,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 if ("serviceWorker" in navigator && location.protocol !== "file:")
   navigator.serviceWorker.register("./sw.js");
 if (demo) {
-  if (sessionStorage.otoDemo && sessionStorage.otoDemo.includes("FeatureFlags"))
+  if (sessionStorage.otoDemo && sessionStorage.otoDemo.includes("queue31"))
     ({ db, u } = JSON.parse(sessionStorage.otoDemo));
   else demoInit();
   apply(demoRun("boot", { key }));
