@@ -1,5 +1,5 @@
 const prefix = "otosteam-" + self.registration.scope + "-",
-  version = prefix + "3.1.0";
+  version = prefix + "3.2.0";
 const paths = [
   "./",
   "index.html",

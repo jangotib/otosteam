@@ -984,3 +984,4 @@ header nav svg {
 .tvPlate{font-size:2.35vw;letter-spacing:.01em;line-height:2.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tvPlate.long{font-size:1.9vw}
 @media(max-width:800px){.tvPlate{font-size:4.45vw}.tvPlate.long{font-size:3.65vw}}
+.work32{max-width:880px;margin:auto}.workRow{padding:14px 0;border-bottom:1px solid #dde6ea}.workRow b{font-size:1.3rem}.work32 button,dialog form button{min-height:46px}dialog summary{padding:14px 0;cursor:pointer}

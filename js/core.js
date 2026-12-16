@@ -299,7 +299,11 @@ function jalan(d, u, a, p, id, now = Date.now()) {
   } else if (a === "stage") {
     let q = get("Queues");
     cek(q.stage === p.stage && q.stage < 4, "Status berubah, muat ulang");
-    izin(kas || (staff && q.team.includes(u.id) && [0, 1].includes(q.stage)));
+    izin(
+      admin ||
+        (u.role === "Operator" && (q.stage === 0 || q.team.includes(u.id))),
+    );
+    cek(!p.assign, "Gunakan Mulai cuci");
     if (q.stage === 0) {
       cek(!absent3(q), "Konfirmasi kehadiran dahulu");
       cek(ready31(d)[0]?.id === q.id, "Layani mobil hadir paling awal");
@@ -309,7 +313,11 @@ function jalan(d, u, a, p, id, now = Date.now()) {
         ).length < Math.min(c.bays, cfg3(d).crew),
         "Kapasitas penuh",
       );
-      if (kas) {
+      {
+        cek(
+          Array.isArray(p.team) && (admin || p.team.includes(u.id)),
+          "Operator wajib ikut bekerja",
+        );
         cek(
           Array.isArray(p.team) &&
             p.team.length &&
@@ -319,13 +327,9 @@ function jalan(d, u, a, p, id, now = Date.now()) {
         q.team = p.team;
         q.weights = q.team.map((e, i) => {
           cek(get("Users", e).active && get("Users", e).role === "Operator");
-          return angka(p.weights?.[i] || 1, 1, 100);
+          return 1;
         });
         q.bay = angka(p.bay, 1, c.bays);
-      }
-      if (p.assign) {
-        izin(kas);
-        return out;
       }
       cek(
         !d.Queues.some(
@@ -364,6 +368,16 @@ function jalan(d, u, a, p, id, now = Date.now()) {
         by: u.id,
       });
       if (p.fail) {
+        const available = Array.from(
+          { length: c.bays },
+          (_, i) => i + 1,
+        ).filter((b) => !d.Queues.some((x) => x.stage === 1 && x.bay === b));
+        cek(
+          available.length &&
+            d.Queues.filter((x) => x.stage === 1).length < cfg3(d).crew,
+          "Tunggu tempat cuci kosong",
+        );
+        q.bay = angka(p.bay || available[0], 1, c.bays);
         cek(
           !d.Queues.some((x) => x.stage === 1 && x.bay === q.bay),
           "Tempat cuci sedang terisi",
@@ -614,7 +628,7 @@ function jalan(d, u, a, p, id, now = Date.now()) {
     izin(own);
     let key = teks(p.email).toLowerCase();
     cek(/^[\w.+-]+@[\w.-]+\.\w+$/.test(key) && key !== u.id);
-    get("Roles", p.role);
+    if (p.role !== "Tablet") get("Roles", p.role);
     let r = d.Users.find((x) => x.id === key) || add("Users", { id: key });
     Object.assign(r, { name: teks(p.name), role: p.role, active: !!p.active });
     let employee =
@@ -852,18 +866,33 @@ function layar(d, u, key, now = Date.now()) {
     Attendance: d.Attendance.filter((x) => x.user === u.id),
     Commissions: d.Commissions.filter((x) => x.employee === u.id),
   };
-  if (u.role === "Operator")
+  if (["Operator", "Tablet"].includes(u.role)) {
+    const tablet = u.role === "Tablet",
+      active = d.Queues.filter((x) => [1, 2].includes(x.stage));
     return {
+      occupied: active.filter((x) => x.stage === 1).map((x) => x.bay),
+      busyTeam: active.flatMap((x) => x.team),
+      first: ready31(d)[0]?.id || "",
       ...base,
-      Rank: staff
-        .map((x) => ({
-          name: x.name,
-          n: d.Queues.filter(
-            (q) => q.team.includes(x.id) && [3, 4].includes(q.stage),
-          ).length,
-        }))
-        .sort((a, b) => b.n - a.n),
-      Queues: d.Queues.filter((q) => q.team.includes(u.id)).map(
+      Users: staff.filter((x) => x.role === "Operator"),
+      Rank: tablet
+        ? []
+        : staff
+            .map((x) => ({
+              name: x.name,
+              n: d.Queues.filter(
+                (q) => q.team.includes(x.id) && [3, 4].includes(q.stage),
+              ).length,
+            }))
+            .sort((a, b) => b.n - a.n),
+      Queues: [
+        ...ready31(d),
+        ...d.Queues.filter(
+          (q) =>
+            q.stage !== 0 &&
+            (tablet ? [1, 2].includes(q.stage) : q.team.includes(u.id)),
+        ),
+      ].map(
         ({
           id,
           stage,
@@ -874,8 +903,11 @@ function layar(d, u, key, now = Date.now()) {
           started,
           team,
           day,
-          drying,
-          checked,
+          arrived,
+          at,
+          bay,
+          type,
+          skipped,
         }) => ({
           id,
           stage,
@@ -884,13 +916,17 @@ function layar(d, u, key, now = Date.now()) {
           note,
           service,
           started,
-          drying,
-          checked,
           team,
           day,
+          arrived,
+          at,
+          bay,
+          type,
+          skipped,
         }),
       ),
     };
+  }
   cek(u.role === "Kasir");
   return {
     ...base,
@@ -923,7 +959,7 @@ function defaults3() {
     maxOnline: 5,
     maxWait: 15,
     offset: 7,
-    separate: false,
+    separate: true,
     manualMin: 0,
     manualMax: 0,
     manualUntil: 0,
@@ -999,7 +1035,7 @@ function init3(d) {
   return d;
 }
 function cfg3(d) {
-  return { ...defaults3(), ...d.Settings[0], separate: false };
+  return { ...defaults3(), ...d.Settings[0], separate: true };
 }
 function day3(c, t) {
   return new Date(t + c.offset * 3600000).toISOString().slice(0, 10);
@@ -1028,7 +1064,7 @@ function init31(d) {
   if (c.queue31) return;
   c.queue31 = true;
   c.travel = 15;
-  c.separate = false;
+  c.separate = true;
   for (let [id, body] of Object.entries(templates31())) {
     let r = d.WhatsAppTemplates.find((x) => x.id === id);
     if (!r) d.WhatsAppTemplates.push((r = { id, wa: true, mail: false }));
@@ -1124,7 +1160,8 @@ function expire3(d, t, readOnly = false) {
         x.role === "Operator" &&
         !busy.some((q) => q.team.includes(x.id)),
     ).length;
-  let slots = Math.min(c.bays - busy.length, c.crew - busy.length, free);
+  let washing = busy.filter((q) => q.stage === 1).length;
+  let slots = Math.min(c.bays - washing, c.crew - washing, free);
   for (let q of wait3(d)) {
     if (slots <= 0) break;
     if (!absent3(q)) {
@@ -1167,16 +1204,14 @@ function eta3(d, t) {
           Math.max(
             t + M,
             q.stage === 1
-              ? q.started + (q.duration + (c.separate ? 0 : c.dry + c.qc)) * M
+              ? q.started +
+                  (q.duration + (c.separate ? c.dry : c.dry + c.qc)) * M
               : (q.drying || t) + (c.dry + c.qc) * M,
           ) +
           c.prep * M,
       )
       .sort((a, b) => b - a);
     loads.slice(0, n).forEach((v, i) => (bays[i] = v));
-    for (let q of d.Queues.filter((q) => q.stage === 3 && q.finished))
-      if (q.bay <= n)
-        bays[q.bay - 1] = Math.max(bays[q.bay - 1], q.finished + c.prep * M);
   }
   function range(s) {
     if (!n) return null;
@@ -1193,7 +1228,7 @@ function eta3(d, t) {
     est[q.id] = range(q);
     if (n)
       bays[bays.indexOf(Math.min(...bays))] +=
-        (q.duration + c.prep + (c.separate ? 0 : c.dry + c.qc)) * M;
+        (q.duration + c.prep + (c.separate ? c.dry : c.dry + c.qc)) * M;
   }
   let minutes = (t / 60000 + 60 * c.offset) % 1440,
     waiting = d.Queues.filter((q) => q.stage === 0);
@@ -1253,7 +1288,7 @@ function adjust3(c, p, t) {
       c.manualMin <= c.manualMax,
     "Periksa jam, kapasitas dan rentang estimasi",
   );
-  c.separate = false;
+  c.separate = true;
   if ("ttl" in p)
     c.manualUntil = +p.ttl ? t + angka(p.ttl, 1, 1440) * 60000 : 0;
 }

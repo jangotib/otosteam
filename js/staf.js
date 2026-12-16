@@ -68,9 +68,13 @@ function tiles(labels, values) {
   );
 }
 function shell() {
-  level = ["", "Owner", "Admin", "Kasir", "Operator"].indexOf(u.role);
+  level =
+    u.role === "Tablet"
+      ? 4
+      : ["", "Owner", "Admin", "Kasir", "Operator"].indexOf(u.role);
   let list = menus.filter(
       (x) =>
+        (u.role !== "Tablet" || x[0] === "queue") &&
         (x[0] === "marketing" || d.flags[x[0]] !== false) &&
         x[3] >= level &&
         (level !== 4 || x[3] === 4),
@@ -165,43 +169,11 @@ function job(id) {
   let q = qby(id),
     cash = level <= 3,
     formBody = "";
-  if (q.stage === 0 && cash)
-    formBody =
-      sel(
-        "bay",
-        "Tempat cuci",
-        Array.from({ length: c.bays }, (_, i) => i + 1),
-      ) +
-      d.Users.filter((x) => x.active !== false && x.role === "Operator")
-        .map((x) =>
-          row(
-            `<label><input name=team type=checkbox value="${E(x.id)}" ${q.team.includes(x.id) ? "checked" : ""}> ${E(x.name)}</label><input type=number name="w${E(x.id)}" min=1 max=100 style="width:80px" value=1 aria-label="Bobot">`,
-          ),
-        )
-        .join("") +
-      "<button value=assign>Tugaskan saja</button>";
-  if (q.stage === 2)
-    formBody =
-      tick("clean", "Bodi dan velg bersih") +
-      tick("inside", "Kaca dan interior bersih") +
-      tick("dry", "Kering") +
-      field("note", "Catatan", "", "text", "") +
-      act("Cuci ulang", "redo", id, "danger");
-  let step =
-    q.stage < 3 && (cash || q.stage < 2)
-      ? form(
-          "stage",
-          formBody,
-          [
-            "Mulai cuci",
-            "Mulai pemeriksaan QC",
-            "Lulus QC dan selesai",
-            "Serahkan kendaraan",
-          ][q.stage],
-          { id, stage: q.stage },
-        )
-      : "";
-  if (q.stage === 0 && cash) step = queueActions3(q) + (absent3(q) ? "" : step);
+  let step = level === 3 ? "" : taskForm32(q);
+  if (q.stage === 0 && cash) step = queueActions3(q) + step;
+  if (level === 3 && q.stage === 0 && !absent3(q))
+    step += "<p>Menunggu operator</p>";
+  if (q.stage === 1) step = "<p>Tempat cuci " + E(q.bay) + "</p>" + step;
   modal(
     E(q.plate),
     row(status(q) + E(q.service)) +
@@ -222,13 +194,15 @@ function job(id) {
             : "") +
           "",
       ) +
-      field(
-        "photo",
-        "Foto dengan izin pelanggan",
-        "",
-        "file",
-        'accept="image/*" onchange="photo(this)"',
-      ) +
+      (u.role === "Tablet" || (level === 4 && !q.team.includes(u.id))
+        ? ""
+        : field(
+            "photo",
+            "Foto dengan izin pelanggan",
+            "",
+            "file",
+            'accept="image/*" onchange="photo(this)"',
+          )) +
       (d.VehiclePhotos || [])
         .filter((x) => x.q === id)
         .map((x) => act("Lihat foto", "seePhoto", x.id))
@@ -423,6 +397,7 @@ function dashboard() {
   );
 }
 function board() {
+  if (level === 4) return operator32();
   return (
     controls3() +
     ((level === 4
@@ -786,7 +761,12 @@ function editUser(id) {
       "user",
       field("name", "Nama", x.name) +
         field("email", "Email Google", x.id, "email") +
-        sel("role", "Peran", ["Operator", "Kasir", "Admin", "Owner"], x.role) +
+        sel(
+          "role",
+          "Peran",
+          ["Operator", "Kasir", "Admin", "Owner", "Tablet"],
+          x.role,
+        ) +
         tick("active", "Aktif", x.active !== false),
     ),
   );
@@ -1094,7 +1074,12 @@ const views = {
             E(x.id),
             x.role,
             x.active ? "Aktif" : "Nonaktif",
-            x.id === u.id ? "Anda" : act("Edit", "editUser", x.id),
+            x.id === u.id
+              ? "Anda"
+              : act("Edit", "editUser", x.id) +
+                (x.active && x.role === "Operator"
+                  ? act("Atur PIN", "pin32", x.id)
+                  : ""),
           ]),
         ),
     ),
@@ -1216,3 +1201,210 @@ function previewMsg31(f) {
       "</pre>",
   );
 }
+
+function pinField32(label) {
+  return field(
+    "pin",
+    label,
+    "",
+    "password",
+    'required inputmode=numeric pattern="[0-9]{6}" maxlength=6 autocomplete=new-password',
+  );
+}
+function pin32(id) {
+  modal(
+    "PIN tablet • " + nameOf(id),
+    form("operatorPin", pinField32("PIN pribadi 6 angka"), "Simpan PIN", {
+      id,
+    }),
+  );
+}
+function operator32() {
+  const tablet = u.role === "Tablet",
+    waiting = d.Queues.filter((q) => q.stage === 0),
+    active = d.Queues.filter((q) => [1, 2].includes(q.stage)),
+    free = !d.busyTeam.includes(u.id);
+  const bays = Array.from({ length: c.bays }, (_, k) => k + 1);
+  const today = localDay3(),
+    summary = tablet
+      ? ""
+      : card(
+          "Halo, " + E(u.name),
+          row(
+            tag(free ? "Siap bekerja" : "Sedang bertugas", free ? 3 : 1) +
+              "<b>" +
+              d.Queues.filter(
+                (x) => x.day === today && [3, 4].includes(x.stage),
+              ).length +
+              " mobil selesai</b>",
+          ) +
+            "<p>Komisi hari ini · " +
+            rp(
+              sum(
+                d.Commissions.filter(
+                  (x) => x.status !== "Batal" && localDay3(x.at) === today,
+                ),
+              ),
+            ) +
+            "</p>",
+        );
+  return (
+    '<div class="work32">' +
+    summary +
+    card(
+      "Tempat cuci",
+      row(
+        bays
+          .map((n) =>
+            tag(
+              n + " · " + (d.occupied.includes(n) ? "Terisi" : "Kosong"),
+              d.occupied.includes(n) ? 1 : 3,
+            ),
+          )
+          .join(""),
+      ),
+    ) +
+    (active.length
+      ? card(
+          tablet ? "Pekerjaan aktif" : "Tugas saya",
+          active
+            .map((q) =>
+              row(
+                "<b>" +
+                  E(q.plate) +
+                  "</b> " +
+                  status(q) +
+                  " · " +
+                  q.team.map(nameOf).join(", ") +
+                  ' <span data-clock="' +
+                  q.started +
+                  '"></span>' +
+                  act(
+                    q.stage === 1 ? "Lanjut ke QC" : "Periksa kendaraan",
+                    "job",
+                    q.id,
+                    "lime",
+                  ),
+              ),
+            )
+            .join(""),
+        )
+      : "") +
+    card(
+      "Antrean siap dicuci",
+      waiting
+        .map(
+          (q) =>
+            '<div class="workRow">' +
+            row(tag(q.number) + "<b>" + E(q.plate) + "</b>") +
+            E(q.service) +
+            " · " +
+            E(q.type || "Mobil") +
+            "<p>" +
+            (q.id === d.first && free
+              ? act("Ambil pekerjaan →", "job", q.id, "navy")
+              : "Menunggu giliran") +
+            "</p></div>",
+        )
+        .join("") || empty("Belum ada mobil yang siap"),
+    ) +
+    (tablet
+      ? ""
+      : card(
+          "Riwayat saya",
+          reverse(d.Queues.filter((x) => [3, 4].includes(x.stage)))
+            .slice(0, 30)
+            .map((q) =>
+              row(E(q.day) + " · " + E(q.plate) + " · " + E(q.service)),
+            )
+            .join("") || empty(),
+        )) +
+    "</div>"
+  );
+}
+function taskForm32(q) {
+  if (q.stage > 2 || absent3(q)) return "";
+  const tablet = u.role === "Tablet",
+    ops = d.Users.filter((x) => x.role === "Operator" && x.active !== false);
+  const busy =
+    d.busyTeam ||
+    d.Queues.filter((x) => [1, 2].includes(x.stage)).flatMap((x) => x.team);
+  const occupied =
+    d.occupied || d.Queues.filter((x) => x.stage === 1).map((x) => x.bay);
+  const bays = Array.from({ length: c.bays }, (_, k) => k + 1).filter(
+    (x) => !occupied.includes(x),
+  );
+  const actors = ops
+    .filter((x) =>
+      q.stage === 0 ? !busy.includes(x.id) : q.team.includes(x.id),
+    )
+    .map((x) => [x.id, x.name]);
+  const identity = tablet
+    ? sel("actor", "Operator", [["", "Pilih nama Anda"], ...actors], "") +
+      pinField32(demo ? "PIN demo 123456" : "PIN pribadi")
+    : "";
+  const extra = { id: q.id, stage: q.stage };
+  if (q.stage === 0) {
+    if ((d.first || ready31(d)[0]?.id) !== q.id)
+      return "<p>Menunggu giliran</p>";
+    if (!bays.length || !actors.length)
+      return "<p>Menunggu tempat atau operator kosong</p>";
+    const pick =
+      u.role === "Operator"
+        ? "<p>Operator utama · " + E(u.name) + "</p>"
+        : tablet
+          ? identity
+          : sel("actor", "Operator utama", actors);
+    return form(
+      "stage",
+      sel("bay", "Tempat cuci kosong", bays) +
+        pick +
+        "<p>Rekan pencuci (opsional) · Komisi dibagi rata</p>" +
+        actors
+          .filter(([id]) => id !== u.id)
+          .map(
+            ([id, name]) =>
+              '<label><input type=checkbox name=mate value="' +
+              E(id) +
+              '"> ' +
+              E(name) +
+              "</label>",
+          )
+          .join(""),
+      "Mulai cuci",
+      extra,
+    );
+  }
+  if (q.stage === 1)
+    return form("stage", identity, "Selesai cuci dan lanjut QC", extra);
+  return (
+    form(
+      "stage",
+      tick("clean", "Bodi dan velg bersih") +
+        tick("inside", "Kaca dan interior bersih") +
+        tick("dry", "Kendaraan sudah kering") +
+        identity,
+      "Lulus QC dan selesai",
+      extra,
+    ) +
+    (bays.length
+      ? "<details><summary>Cuci ulang</summary>" +
+        form(
+          "stage",
+          sel("bay", "Tempat cuci kosong", bays) +
+            field("note", "Alasan") +
+            identity,
+          "Mulai cuci ulang",
+          { ...extra, fail: true },
+        ) +
+        "</details>"
+      : "<p>Untuk cuci ulang, tunggu tempat kosong.</p>")
+  );
+}
+document.addEventListener("change", (e) => {
+  if (e.target.name !== "actor") return;
+  e.target.form.querySelectorAll("[name=mate]").forEach((x) => {
+    x.disabled = x.value === e.target.value;
+    if (x.disabled) x.checked = false;
+  });
+});

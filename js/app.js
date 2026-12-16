@@ -95,6 +95,12 @@ function demoInit() {
       name: ["Bayu", "Rina", "Budi", "Fajar"][i],
       active: true,
     });
+  db.Users.push({
+    role: "Tablet",
+    id: "tablet@demo.id",
+    active: true,
+    name: "Area cuci",
+  });
   let me = db.Users[0],
     run = (a, p, t) => jalan(db, me, a, p, uid(), t);
   run("open", { amount: 200000 }, Date.now() - 7 * 86400000);
@@ -115,7 +121,7 @@ function demoInit() {
       },
       t,
     ).code;
-    if (i < 19)
+    if (i < 17)
       run(
         "stage",
         {
@@ -126,7 +132,7 @@ function demoInit() {
         },
         t,
       );
-    if (i < 18) run("stage", { id, stage: 1 }, t);
+    if (i < 17) run("stage", { id, stage: 1 }, t);
 
     if (i < 17)
       run("stage", { id, stage: 2, clean: true, dry: true, inside: true }, t);
@@ -177,7 +183,13 @@ function demoRun(a, p) {
     return { img: old.VehiclePhotos.find((x) => x.id === p.id).img };
   else if (a !== "boot") {
     if (a === "book") cek(p.otp === "123456", "OTP demo 123456");
-    out = jalan(old, u, a, p, uid());
+    let actor = u;
+    if (a === "stage" && u.role === "Tablet") {
+      cek(p.pin === "123456", "PIN demo 123456");
+      actor = old.Users.find((x) => x.id === p.actor);
+    }
+    if (a === "operatorPin") cek(false, "PIN demo tetap 123456");
+    out = jalan(old, actor, a, p, uid());
     old.ActivityLogs.push({ action: a, at: Date.now(), by: u.id || "Publik" });
   }
   db = old;
@@ -328,10 +340,13 @@ document.addEventListener("submit", (e) => {
     for (let x of d.Products)
       if (+p["qty" + x.id]) p.qty[x.id] = +p["qty" + x.id];
   }
-  if (a === "stage" && f.elements.team) {
-    p.team = new FormData(f).getAll("team");
-    p.weights = p.team.map((k) => p["w" + k]);
-    p.assign = e.submitter?.value === "assign";
+  if (f.elements.pin) f.elements.pin.value = "";
+  if (a === "stage" && p.stage === 0) {
+    const lead = u.role === "Operator" ? u.id : p.actor;
+    p.team = [
+      lead,
+      ...new FormData(f).getAll("mate").filter((id) => id !== lead),
+    ];
   }
   if (
     [
